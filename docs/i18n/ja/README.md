@@ -4,7 +4,7 @@
 
 <p>AI エージェントのための、成果物を考慮したハーネス進化。</p>
 
-<p><a href="https://harneloop.kaelux.dev/">ウェブサイト</a> · <a href="#agent-quick-start">クイックスタート</a> · <a href="#documentation">ドキュメント</a></p>
+<p><a href="https://harneloop.kaelux.org/">ウェブサイト</a> · <a href="#agent-quick-start">クイックスタート</a> · <a href="#documentation">ドキュメント</a></p>
 
 </div>
 
@@ -33,12 +33,12 @@
 5. **有効なものを残します。** 裏付けられた改善と復元可能な版を保存します。
 
 <p align="center">
-  <a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4">
-    <img src="https://harneloop.kaelux.dev/media/harneloop-video-poster.png" alt="Harneloop の仕組みを見る：目標から再利用可能なハーネスへ" width="900" />
+  <a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4">
+    <img src="https://harneloop.kaelux.org/media/harneloop-video-poster.png" alt="Harneloop の仕組みを見る：目標から再利用可能なハーネスへ" width="900" />
   </a>
 </p>
 
-<p align="center"><a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Harneloop の仕組みを見る - 3:40</a></p>
+<p align="center"><a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Harneloop の仕組みを見る - 3:40</a></p>
 
 各タスク群には **ハーネスユニット** があります。目標、ツール、試行、証拠、改善をまとめるポータブルなワークスペースです。一時停止して後で再開しても、調査を最初からやり直す必要はありません。
 

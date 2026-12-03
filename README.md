@@ -4,7 +4,7 @@
 
 <p>Artifact-aware harness evolution for AI agents.</p>
 
-<p><a href="https://harneloop.kaelux.dev/">Website</a> · <a href="#agent-quick-start">Quick start</a> · <a href="#documentation">Documentation</a></p>
+<p><a href="https://harneloop.kaelux.org/">Website</a> · <a href="#agent-quick-start">Quick start</a> · <a href="#documentation">Documentation</a></p>
 
 </div>
 
@@ -31,12 +31,12 @@ Use Harneloop when an agent keeps making similar mistakes and you can inspect wh
 5. **Keep what works.** Preserve supported improvements and a version you can restore.
 
 <p align="center">
-  <a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4">
-    <img src="https://harneloop.kaelux.dev/media/harneloop-video-poster.png" alt="Watch how Harneloop works: from a goal to a reusable harness" width="900" />
+  <a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4">
+    <img src="https://harneloop.kaelux.org/media/harneloop-video-poster.png" alt="Watch how Harneloop works: from a goal to a reusable harness" width="900" />
   </a>
 </p>
 
-<p align="center"><a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4"><img src="docs/assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Watch how Harneloop works — 3:40</a></p>
+<p align="center"><a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4"><img src="docs/assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Watch how Harneloop works — 3:40</a></p>
 
 Each task family has a **Harness Unit**: a portable workspace that keeps the goal, tools, attempts, evidence, and improvements together. You can pause it and continue later without starting the investigation from scratch.
 

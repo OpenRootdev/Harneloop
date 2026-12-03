@@ -4,7 +4,7 @@
 
 <p>面向 AI 代理、感知产物的 harness 演化。</p>
 
-<p><a href="https://harneloop.kaelux.dev/">网站</a> · <a href="#agent-quick-start">快速开始</a> · <a href="#documentation">文档</a></p>
+<p><a href="https://harneloop.kaelux.org/">网站</a> · <a href="#agent-quick-start">快速开始</a> · <a href="#documentation">文档</a></p>
 
 </div>
 
@@ -33,12 +33,12 @@
 5. **保留有效做法。**保留有证据支持的改进及可恢复版本。
 
 <p align="center">
-  <a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4">
-    <img src="https://harneloop.kaelux.dev/media/harneloop-video-poster.png" alt="观看 Harneloop 的工作方式：从目标到可复用 harness" width="900" />
+  <a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4">
+    <img src="https://harneloop.kaelux.org/media/harneloop-video-poster.png" alt="观看 Harneloop 的工作方式：从目标到可复用 harness" width="900" />
   </a>
 </p>
 
-<p align="center"><a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> 观看 Harneloop 的工作方式 - 3:40</a></p>
+<p align="center"><a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> 观看 Harneloop 的工作方式 - 3:40</a></p>
 
 每类任务都有一个 **harness 单元**：将目标、工具、尝试、证据和改进放在一起的可移植工作区。你可以暂停并稍后继续，而不必从头调查。
 

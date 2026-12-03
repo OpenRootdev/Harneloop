@@ -4,7 +4,7 @@
 
 <p>Evolución del harness para agentes de IA basada en artefactos.</p>
 
-<p><a href="https://harneloop.kaelux.dev/">Sitio web</a> · <a href="#agent-quick-start">Inicio rápido</a> · <a href="#documentation">Documentación</a></p>
+<p><a href="https://harneloop.kaelux.org/">Sitio web</a> · <a href="#agent-quick-start">Inicio rápido</a> · <a href="#documentation">Documentación</a></p>
 
 </div>
 
@@ -33,12 +33,12 @@ Usa Harneloop cuando un agente repita errores similares y puedas inspeccionar su
 5. **Conserva lo que funciona.** Guarda las mejoras respaldadas y una versión restaurable.
 
 <p align="center">
-  <a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4">
-    <img src="https://harneloop.kaelux.dev/media/harneloop-video-poster.png" alt="Mira cómo funciona Harneloop: de un objetivo a un harness reutilizable" width="900" />
+  <a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4">
+    <img src="https://harneloop.kaelux.org/media/harneloop-video-poster.png" alt="Mira cómo funciona Harneloop: de un objetivo a un harness reutilizable" width="900" />
   </a>
 </p>
 
-<p align="center"><a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Mira cómo funciona Harneloop - 3:40</a></p>
+<p align="center"><a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Mira cómo funciona Harneloop - 3:40</a></p>
 
 Cada familia de tareas tiene una **unidad de harness**: un espacio portátil que reúne objetivo, herramientas, intentos, evidencia y mejoras. Puedes pausarlo y continuar después sin reiniciar la investigación.
 

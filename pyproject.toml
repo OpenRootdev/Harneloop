@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = ["PyYAML", "rich"]
 authors = [{ name = "Kristofer Jussmann" }]
 keywords = ["ai-agents", "agent-harness", "artifact-evaluation", "llm", "self-improving-agents"]
-urls = { Homepage = "https://harneloop.kaelux.dev/", Documentation = "https://github.com/Ker102/Harneloop#readme", Repository = "https://github.com/Ker102/Harneloop", Issues = "https://github.com/Ker102/Harneloop/issues", Changelog = "https://github.com/Ker102/Harneloop/releases" }
+urls = { Homepage = "https://harneloop.kaelux.org/", Documentation = "https://github.com/Ker102/Harneloop#readme", Repository = "https://github.com/Ker102/Harneloop", Issues = "https://github.com/Ker102/Harneloop/issues", Changelog = "https://github.com/Ker102/Harneloop/releases" }
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
