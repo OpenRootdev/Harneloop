@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .locking import file_lock, harness_lock_path
-from .yamlio import write_yaml
-from .yamlio import read_yaml
+from .yamlio import read_yaml, replace_file, write_yaml
 
 
 def now_iso() -> str:
@@ -59,7 +58,7 @@ def write_state(unit_root: Path, state: dict[str, Any]) -> dict[str, Any]:
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp_path, state_path(unit_root))
+        replace_file(temp_path, state_path(unit_root))
     finally:
         if temp_path and Path(temp_path).exists():
             Path(temp_path).unlink()
@@ -128,7 +127,14 @@ def _candidate_summaries(unit_root: Path, candidate_ids: list[str]) -> list[dict
     return summaries
 
 
-def build_session_brief_data(unit_root: Path, state: dict[str, Any] | None = None) -> dict[str, Any]:
+def build_session_brief_data(
+    unit_root: Path,
+    state: dict[str, Any] | None = None,
+    *,
+    stale_after_days: int | None = None,
+) -> dict[str, Any]:
+    from .drift import collect_drift
+
     unit_root = unit_root.resolve()
     unit = _read_optional_yaml(unit_root / "unit.yaml")
     target = _read_optional_yaml(unit_root / "target" / "brief.yaml")
@@ -155,12 +161,17 @@ def build_session_brief_data(unit_root: Path, state: dict[str, Any] | None = Non
         "intake_status": intake.get("status", "missing"),
         "unresolved_intake": unresolved,
         "latest_conclusion": conclusions[-1] if conclusions else None,
+        "drift": collect_drift(unit_root, stale_after_days),
         "next_action": current_state.get("next_action"),
         "updated_at": current_state.get("updated_at"),
     }
 
 
 def render_session_brief_markdown(data: dict[str, Any]) -> str:
+    from .drift import render_drift_lines
+
+    drift = data.get("drift") or {}
+    drift_lines = render_drift_lines(drift)
     lines = [
         "# Harneloop Unit Brief",
         "",
@@ -173,6 +184,7 @@ def render_session_brief_markdown(data: dict[str, Any]) -> str:
         f"- Current version: `{data.get('current_version') or 'none'}`",
         f"- Focused candidate: `{data.get('active_candidate') or 'none'}`",
         f"- Active run: `{data.get('active_run') or 'none'}`",
+        f"- Drift: {f'{len(drift_lines)} flags; see Drift below' if drift_lines else 'none detected'}",
     ]
     active_candidates = data.get("active_candidates") or []
     if active_candidates:
@@ -192,12 +204,15 @@ def render_session_brief_markdown(data: dict[str, Any]) -> str:
                 "",
                 "## Latest Evaluation Decision",
                 "",
-                f"- Outcome: `{conclusion.get('outcome')}`",
+                f"- Outcome: `{conclusion.get('outcome')}`"
+                + (" (derived from verdicts)" if conclusion.get("outcome_source") == "verdicts" else ""),
                 f"- Decision: `{conclusion.get('decision')}`",
                 f"- Confidence: `{conclusion.get('confidence')}`",
                 f"- Summary: {conclusion.get('summary')}",
             ]
         )
+    if drift_lines:
+        lines.extend(["", "## Drift", "", *drift_lines])
     lines.extend(["", "## Next Action", "", data.get("next_action") or "Inspect the unit and choose the next lifecycle action.", ""])
     return "\n".join(lines)
 
@@ -260,6 +275,7 @@ def write_allowed_edits(unit_root: Path, state: dict[str, Any]) -> None:
                 "provenance/**",
                 ".evolve/**",
                 "runtime/**",
+                "trials/**",
                 "candidates/** except open candidate paths",
             ],
             "notes": [

@@ -97,9 +97,13 @@ Pergunta adicional opcional:
 - Objetivo, estratégia de sucesso, preferência de validação e artefatos sugeridos viram um resumo-alvo: `harneloop target set`.
 - O mapa atual de trabalho é registrado e revisado em `operational-map.md`.
 - Comandos, servidores MCP, passos manuais ou ferramentas personalizadas viram um contrato do ambiente: `harneloop environment connect`.
-- O primeiro fluxo real vira um plano de tentativa: `harneloop attempt plan`.
+- Critérios de aceitação e controles ficam em `criteria.yaml`: declare-os com `harneloop criteria add`, capture estados iniciais somente leitura com `harneloop criteria snapshot`, inspecione o status com `harneloop criteria list` e prove verificações calculadas em cópias temporárias com `harneloop criteria prove`.
+- Configurações reutilizáveis do alvo ficam em `profiles/<name>.yaml`: declare-as com `harneloop profile add` (incluindo `--repair-turns` opcional, com padrão por nível: `small` = 3, `mid` = 2, `frontier` = 1), inspecione-as com `harneloop profile list` e verifique a prontidão do adaptador sem gastar uma chamada de modelo com `harneloop profile test`.
+- Ensaios isolados de linha de base e de candidatos são executados com `harneloop trial run`, relatam estado ao vivo ou interrompido com `harneloop trial status` e registram uma parada do operador com `harneloop trial stop`. Um candidato pode opcionalmente ativar um portão de conclusão declarando `agent-facing/gate.yaml` (veja o candidato de referência copiável em `examples/completion-gate/`); as rodadas do portão são registradas em `gate.json` separadamente dos vereditos de avaliação.
+- Revisões limpas de juiz, sondas, calibração e respostas de especificação em cache ficam em `judges/` e `trials/trial-NNNN/{judge,probes}/`: calibre juízes em negativos de quase acerto com `harneloop judge calibrate`, revise submissões com `harneloop judge run`, execute sondas em sandbox com `harneloop probe run` (inspecione com `harneloop probe list`) e responda perguntas de especificação escaladas uma vez com `harneloop judge answer` (liste com `harneloop judge questions`).
+- O primeiro fluxo real vira um plano de tentativa: `harneloop attempt plan`, que fixa critérios de `criteria.yaml` quando presente (`--criterion` e `--success-check` continuam disponíveis).
 - Saídas produzidas viram artefatos de execução: `harneloop run start`, `harneloop artifact add`, `harneloop run finish`.
-- Qualidade do resultado e próxima decisão são registradas com `harneloop attempt conclude`.
+- Por que cada execução parou é registrado com `harneloop run stop`, e o veredito de cada critério com `harneloop verdict add`; `harneloop attempt conclude` deriva deles o resultado e registra a próxima decisão.
 - Mudanças no harness viram candidatos e exigem evidências antes da promoção.
 - Padrões do usuário são gerenciados com `harneloop settings`.
 - Unidades locais são listadas ou registradas com `harneloop units`. Depois, ID ou nome funciona nos comandos da unidade de qualquer diretório.
@@ -113,9 +117,9 @@ Busque ciclos repetidos sem exigir reinícios manuais de apps, reinstalação de
 
 Se um artefato ou julgamento necessário atrasar, use `harneloop state wait`. Se a unidade parecer atingir um limite de capacidade, use `harneloop state stop` com motivo concreto e próxima ação.
 
-Finalizar registra status, não prova qualidade. Inspecione artefatos e conclua cada tentativa: aceitar o harness, criar candidato, repetir com plano corrigido, pedir informações ou parar. Um bom primeiro resultado pode ser aceito sem candidato. Evidência esperada ausente não permite aprovação sem ressalvas.
+Finalizar registra status, não prova qualidade. Registre por que a execução parou e um veredito por critério, e conclua cada tentativa: aceitar o harness, criar candidato, repetir com plano corrigido, pedir informações ou parar. O Harneloop deriva o resultado dos vereditos. `accept` exige, para cada critério calculado, um veredito aprovado apoiado por uma verificação discriminante comprovada (`harneloop criteria prove`) ou uma sonda executada; um juiz calibrado ou a revisão de uma pessoa (`human`) também decide critérios avaliados e visuais. Um bom primeiro resultado pode ser aceito sem candidato. Evidência esperada ausente não permite aprovação sem ressalvas.
 
-Ao entrar ou retomar uma unidade, execute `harneloop brief <unit>`. O resumo gerado se limita a ela e não afeta trabalho não relacionado na mesma sessão.
+Ao entrar ou retomar uma unidade, execute `harneloop brief <unit>`. O resumo gerado se limita a ela e não afeta trabalho não relacionado na mesma sessão. Também sinaliza desvios: execuções sem conclusão, candidatos sem evidência, paradas `false_completion`, paradas do operador com orçamento restante, ensaios cuja parada final ainda tinha verificações de portão de conclusão sem cobertura ou não discriminantes, critérios não comprovados, não discriminantes ou com provas obsoletas, juízes não calibrados ou com calibração obsoleta, e escalonamentos de sondas ou perguntas de especificação em aberto.
 
 <a id="candidate-batching-and-parallel-work"></a>
 ## Agrupamento de candidatos e trabalho paralelo

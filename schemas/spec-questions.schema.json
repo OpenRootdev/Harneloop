@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/spec-questions.schema.json",
+  "title": "Harneloop Spec Questions Cache",
+  "description": "Stored at judges/spec-questions.json. Groups spec-edge and permitted-behaviour escalations by clause and scenario and caches owner answers applied post-judging as rules across every subject.",
+  "type": "object",
+  "required": ["schema_version", "questions"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "group_key", "status", "question", "facts"],
+        "properties": {
+          "id": { "type": "string" },
+          "group_key": { "type": "string" },
+          "status": { "type": "string", "enum": ["open", "answered"] },
+          "clause": { "type": ["string", "null"] },
+          "scenario": { "type": "string" },
+          "question": { "type": "string" },
+          "escalation_kind": { "type": "string" },
+          "facts": { "type": "array", "items": { "type": "object" } },
+          "options": { "type": "array", "items": { "type": "object" } },
+          "answer": { "type": ["object", "null"] },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

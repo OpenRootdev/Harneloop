@@ -4,7 +4,7 @@
 
 <p>面向 AI 代理、感知产物的 harness 演化。</p>
 
-<p><a href="https://harneloop.kaelux.dev/">网站</a> · <a href="#agent-quick-start">快速开始</a> · <a href="#documentation">文档</a></p>
+<p><a href="https://harneloop.kaelux.org/">网站</a> · <a href="#agent-quick-start">快速开始</a> · <a href="#documentation">文档</a></p>
 
 </div>
 
@@ -33,12 +33,12 @@
 5. **保留有效做法。**保留有证据支持的改进及可恢复版本。
 
 <p align="center">
-  <a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4">
-    <img src="https://harneloop.kaelux.dev/media/harneloop-video-poster.png" alt="观看 Harneloop 的工作方式：从目标到可复用 harness" width="900" />
+  <a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4">
+    <img src="https://harneloop.kaelux.org/media/harneloop-video-poster.png" alt="观看 Harneloop 的工作方式：从目标到可复用 harness" width="900" />
   </a>
 </p>
 
-<p align="center"><a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> 观看 Harneloop 的工作方式 - 3:40</a></p>
+<p align="center"><a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> 观看 Harneloop 的工作方式 - 3:40</a></p>
 
 每类任务都有一个 **harness 单元**：将目标、工具、尝试、证据和改进放在一起的可移植工作区。你可以暂停并稍后继续，而不必从头调查。
 
@@ -147,6 +147,9 @@ my-harness-unit/
   unit.yaml                 identity and current version
   UNIT_AGENT.md             instructions for agents entering the unit
   operational-map.md        current understanding of tools, artifacts, and workflow
+  criteria.yaml             declared criteria and controls for computed checks
+  judges/                   judge policy overrides, calibrations, and cached spec questions
+  profiles/                 target profiles (adapter, model, effort, tier, budget)
   target/                   task goal and suggested first tests
   environment/              contract for commands, MCP tools, apps, and artifact paths
   agent-facing/             promoted instructions and context
@@ -156,6 +159,7 @@ my-harness-unit/
   regression-cases/         failures that future candidates should not repeat
   candidates/               isolated proposed harness changes
   runtime/                  local runs and captured artifacts
+  trials/                   local isolated trial records (excluded from packages)
   versions/                 restorable promoted snapshots
   provenance/               human-readable change history
 ```
@@ -176,7 +180,7 @@ my-harness-unit/
 2. **映射环境。**操作代理发现真实任务如何执行以及有用证据来自哪里。
 3. **协调假设。**首次真实运行前，重要上下文须确认、委托，或明确标为推断。
 4. **运行基线。**代理在修改 harness 前先尝试任务。
-5. **检查并作结论。**评估产物，并明确接受、变更、重跑、请求输入或停止。
+5. **检查并作结论。**记录运行停止的原因以及每项标准的裁定。Harneloop 推导结果，代理再明确接受、变更、重跑、请求输入或停止。
 6. **必要时创建或扩展候选。**相关变更积累为连贯的隔离批次；独立问题可有并行候选。
 7. **按风险验证。**代理使用结构、定向、代表性或完整检查并附加证据。
 8. **提升、修订、等待或停止。**有支持的改进成为一个版本；弱候选被修订或拒绝。
@@ -264,7 +268,9 @@ a candidate is needed. Do not promote a candidate without evidence.
 - 对运行、产物、证据、提升、回滚、等待、停止和恢复使用 Harneloop 命令。
 - 添加凭证、付费服务、外部访问、安全敏感工具或昂贵基础设施前先询问。
 - 假设、产物路径、工具或自动化变化时，更新操作地图。
-- 不要在运行结束时就停止：检查产物，并使用 `harneloop attempt conclude` 记录明确决定。
+- 在依赖检查接受工作前，在 `criteria.yaml` 中使用 `harneloop criteria add` 声明标准，并使用 `harneloop criteria prove` 针对反向对照证明计算型检查。
+- 使用 `harneloop judge calibrate` 在近似失败负例上校准评判器配置，使用 `harneloop judge run` 运行干净评审，使用 `harneloop probe run` 执行沙盒探针，并使用 `harneloop judge answer` 解决已上报的规范问题。
+- 不要在运行结束时就停止：使用 `harneloop run stop` 记录停止原因，使用 `harneloop verdict add` 记录每项标准的裁定，并使用 `harneloop attempt conclude` 记录明确决定。结果由裁定推导，而非自行声明。
 
 机器可读入门信息可通过以下命令获得：
 
@@ -355,9 +361,12 @@ CLI 不会自动知道哪个 MCP 工具控制应用、渲染结果保存在哪�
 | 文件或区域 | 何时修改 |
 |---|---|
 | `operational-map.md` | 工具、产物位置、假设、约束或工作流变化 |
+| `criteria.yaml` | 验收标准、计算型检查、阈值或反向对照变化 |
+| `judges/` | 评判器策略覆盖（`judges/policy.md`）、校准记录（`judges/<config-id>/calibration.json`）或缓存的规范答案（`judges/spec-questions.json`）变化 |
+| `profiles/<name>.yaml` | 目标适配器、模型、推理力度、能力层级、隔离模式、预算、修复轮次或上下文策略变化 |
 | `target/brief.yaml` | 任务类别、成功定义、预期产物或已知风险变化 |
 | `environment/contract.yaml` | 命令、MCP 工具、设置模式、交互模式或输出路径变化 |
-| `agent-facing/` | 已测试候选提升新指令或可复用上下文 |
+| `agent-facing/` | 已测试候选提升新指令、完成门槛配置或可复用上下文 |
 | `observers/` 和 `validators/` | 单元需要更好的产物检查或确定性检查 |
 | `regression-cases/` | 发现的失败应在未来迭代中测试 |
 | `tools/` 和 `infrastructure/` | 更好表现需要单元专用能力或服务 |
@@ -406,10 +415,23 @@ Harneloop 最适合重复任务、可检查输出且失败可转化为持久改�
 harneloop init-unit ./my-unit --id my-unit --name "My Harness Unit" --template artifact-review
 harneloop target set my-unit --task "..." --success "..."
 harneloop environment connect my-unit --name "..." --mode existing --description "..."
+harneloop criteria add my-unit --id layout --kind visual --statement "..." --source "User prompt"
+harneloop criteria prove my-unit
+harneloop judge calibrate my-unit --config-id judge-v6 --profile judge-clean --negative graded_failure:./near-miss --known-good ./known-good
+harneloop judge run my-unit --profile judge-clean --config-id judge-v6 --trial trial-0001
+harneloop probe run my-unit --trial trial-0001 --writer-profile writer-clean
+harneloop judge answer my-unit sq-0001 --open --note "Either behavior is permitted"
+harneloop profile add my-unit --name clean-target --adapter codex-cli --model gpt-5.4-mini --effort low --isolation clean --wall-seconds 300
+harneloop profile test my-unit clean-target
 harneloop attempt plan my-unit --goal "..." --method "..."
-harneloop run start my-unit --task "Baseline attempt"
+harneloop trial run my-unit --profile clean-target --arm baseline --task "..." --trials 1
+harneloop trial status my-unit
+harneloop run start my-unit --task "Baseline attempt" --attempt-id attempt-0001
 harneloop artifact add my-unit run-0001 ./output.png --kind image
+harneloop run stop my-unit run-0001 --reason criteria_met --claim layout=met:artifact-0001
 harneloop run finish my-unit run-0001 --status succeeded --summary "Baseline captured"
+harneloop verdict add my-unit run-0001 --criterion layout --result fail --source human --reviewer "..."
+harneloop attempt conclude my-unit attempt-0001 --run-id run-0001 --decision create_candidate --summary "..." --confidence medium
 harneloop candidate create my-unit --summary "Improve artifact construction" --plane target_harness --validation-tier representative
 harneloop run start my-unit --task "Test candidate improvement" --candidate-id cand-0001
 harneloop artifact add my-unit run-0002 ./improved-output.png --kind image
@@ -429,13 +451,17 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 - YAML 和 JSON 控制文件以原子方式写入。
 - 并发 ID 分配与读—改—写操作使用 harness 本地锁。
 - 已结束运行不能修改或再次结束。
+- 尝试结果由已记录的裁定推导；在有 `criteria.yaml` 的单元中，计算型检查裁定对 `accept` 的支持，仅在 `harneloop criteria prove` 已在临时副本中记录当前有效的区分性证明且不接触真实工作区时成立。
+- 隔离试验（`harneloop trial run`）在临时工作区副本或容器中执行，具备净化环境、纯净快照、墙钟时间预算强制和必需的结构化停止记录，不暴露主机凭证，也不修改源目录。
+- 候选拥有的完成门槛（候选材料中的 `agent-facing/gate.yaml` 或 `gate.yaml`；参考示例见 `examples/completion-gate/`）仅在 `candidate` 臂运行，仅针对工作区与纯净快照的临时副本重新运行目标自己声明的检查命令（`criteria[*].checks`），绝不暴露 `criteria.yaml` 的命令、控制项或证明，并与裁定流水线严格分离。
+- 评判器评审（`harneloop judge run`）只发送干净数据包（绝不发送生产者转录、推理、自我报告或缓存的规范答案），逐字验证每个引用的规范条款，将涉及并发、时序、顺序、性能、数值阈值和外部数据的标准无论置信度如何都路由到探针，从沙盒编写器为每个探针在独立进程和独立超时中执行，通过盲重推导和新的第二编写器验证失败探针，将缓存的规范答案作为评判后规则应用于包括 `known_good` 在内的每个对象，并要求完成近似失败校准（`harneloop judge calibrate`）后，评判器才能决定纯 `judged` 或 `visual` 标准。
 - 候选覆盖层不能修改受保护框架状态。
 - 证据引用在附加与提升时必须存在。
 - 候选证据必须匹配当前基线版本及声明的验证层级。
 - 并行候选在其他候选提升后仍保留，但自身提升前须变基并收集新证据。
 - 已提升版本保存为可恢复快照。
 - 回滚是有记录的框架操作。
-- thin 包不含运行数据、候选、缓存和常见秘密文件。
+- thin 包不含运行数据、试验、候选、缓存和常见秘密文件。
 
 <a id="documentation"></a>
 ## 文档

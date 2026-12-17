@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/trial-record.schema.json",
+  "title": "Harneloop Trial Record",
+  "description": "Stored as trials/trial-NNNN/trial.yaml inside a harness unit (excluded from portable packages). Links profile, arm, candidate, isolation fingerprint, workspace metadata, Harneloop run, stop record, and verdicts.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "status",
+    "profile",
+    "adapter",
+    "isolation",
+    "arm",
+    "task_ref",
+    "run_id",
+    "provider",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "id": { "type": "string", "pattern": "^trial-\\d{4,}$" },
+    "status": { "type": "string", "enum": ["running", "completed", "stopped", "failed"] },
+    "pid": { "type": ["integer", "null"] },
+    "profile": { "type": "string", "minLength": 1 },
+    "adapter": { "type": "string", "enum": ["claude-cli", "codex-cli", "command", "chat-api"] },
+    "isolation": { "type": "string", "enum": ["clean", "native", "production"] },
+    "arm": { "type": "string", "enum": ["baseline", "candidate"] },
+    "candidate_id": { "type": ["string", "null"] },
+    "candidate_sha256": { "type": ["string", "null"] },
+    "task_ref": { "type": "string", "minLength": 1 },
+    "attempt_id": { "type": ["string", "null"] },
+    "run_id": { "type": "string", "pattern": "^run-[A-Za-z0-9._-]{1,64}$" },
+    "provider": { "type": "string", "enum": ["local-copy", "docker", "command"] },
+    "workspace": { "type": ["object", "null"] },
+    "isolation_fingerprint": { "type": ["object", "null"] },
+    "injected_files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": { "type": "string" },
+          "sha256": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "created_at": { "type": "string" },
+    "finished_at": { "type": ["string", "null"] },
+    "stop_reason": {
+      "type": ["string", "null"],
+      "enum": [
+        "criteria_met",
+        "criteria_unmet_no_approach",
+        "budget_exhausted",
+        "environment_blocked",
+        "input_needed",
+        "operator_stop",
+        "error",
+        null
+      ]
+    },
+    "stop_flags": { "type": "array", "items": { "type": "string" } },
+    "timed_out": { "type": "boolean" },
+    "usage": { "type": "object" },
+    "timing": { "type": "object" },
+    "exported_artifacts": { "type": "array", "items": { "type": "object" } },
+    "verdict_summary": { "type": "object" },
+    "completion_gate": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ran": { "type": "boolean" },
+        "config_path": { "type": ["string", "null"] },
+        "rounds": { "type": "integer", "minimum": 0 },
+        "repair_turns_used": { "type": "integer", "minimum": 0 },
+        "max_repair_turns": { "type": "integer", "minimum": 0 },
+        "status": { "type": "string" },
+        "final_failing_count": { "type": "integer", "minimum": 0 },
+        "final_non_discriminating_count": { "type": "integer", "minimum": 0 },
+        "final_uncovered_count": { "type": "integer", "minimum": 0 },
+        "final_failing_criteria": { "type": "array", "items": { "type": "string" } },
+        "final_non_discriminating_criteria": { "type": "array", "items": { "type": "string" } },
+        "final_uncovered_criteria": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    },
+    "judging": {
+      "type": "object",
+      "properties": {
+        "config_id": { "type": "string" },
+        "judge_profile": { "type": "string" },
+        "writer_profile": { "type": "string" },
+        "cached": { "type": "boolean" },
+        "judge_verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+        "judge_p_pass": { "type": "number" },
+        "probe_count": { "type": "integer", "minimum": 0 },
+        "outcome": { "type": "string", "enum": ["PASS", "ESCALATE", "FAIL"] },
+        "fail_count": { "type": "integer", "minimum": 0 },
+        "escalation_count": { "type": "integer", "minimum": 0 },
+        "escalations_by_kind": { "type": "object" },
+        "open_routing_criteria": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    },
+    "hooks": { "type": "object" }
+  },
+  "additionalProperties": true
+}

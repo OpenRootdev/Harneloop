@@ -14,13 +14,14 @@ EXCLUDED_DIRS = {
     "candidates",
     "experiments",
     "runtime",
+    "trials",
     "versions",
 }
 
 SECRET_NAMES = {".env", "credentials.json"}
 SECRET_SUFFIXES = {".pem", ".key"}
 PROTECTED_EXACT = {"unit.yaml"}
-PROTECTED_PREFIXES = ("versions/", "provenance/", ".evolve/", "candidates/", "runtime/")
+PROTECTED_PREFIXES = ("versions/", "provenance/", ".evolve/", "candidates/", "runtime/", "trials/")
 
 
 def to_posix(path: Path) -> str:
@@ -37,9 +38,18 @@ def is_secret_path(path: Path) -> bool:
 
 def is_protected_candidate_path(relative_path: str) -> bool:
     normalized = relative_path.replace("\\", "/").lstrip("/")
-    if normalized in PROTECTED_EXACT:
+    folded = normalized.lower()
+    if folded in {item.lower() for item in PROTECTED_EXACT}:
         return True
-    return any(normalized.startswith(prefix) for prefix in PROTECTED_PREFIXES)
+    if any(folded.startswith(prefix.lower()) for prefix in PROTECTED_PREFIXES):
+        return True
+    if folded.startswith("judges/cache/"):
+        return True
+    if folded == "judges/spec-questions.json":
+        return True
+    if folded.startswith("judges/") and folded.endswith("/calibration.json"):
+        return True
+    return False
 
 
 def packageable_files(root: Path) -> list[Path]:
@@ -49,6 +59,8 @@ def packageable_files(root: Path) -> list[Path]:
             continue
         relative_parts = path.relative_to(root).parts
         if any(part in EXCLUDED_DIRS for part in relative_parts):
+            continue
+        if len(relative_parts) >= 2 and relative_parts[0] == "judges" and relative_parts[1] == "cache":
             continue
         if is_secret_path(path):
             continue

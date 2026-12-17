@@ -69,43 +69,43 @@
   "sources": [
     {
       "path": "README.md",
-      "sha256": "5ee0a3bf641e32af184f297b8248537013f296a6a8aa65d35ce70cf30255aaa1",
+      "sha256": "414159b0eb8a28ffcb561cfea4e3f31616a8677d8987342260a5c95f23d0f15a",
       "mirrors": {
         "es": {
           "path": "docs/i18n/es/README.md",
           "status": "complete",
-          "source_sha256": "5ee0a3bf641e32af184f297b8248537013f296a6a8aa65d35ce70cf30255aaa1",
-          "sha256": "25c7b5c5302419967efd531f852e4479090d33a123548b6d35db1a8cba56ee5e"
+          "source_sha256": "414159b0eb8a28ffcb561cfea4e3f31616a8677d8987342260a5c95f23d0f15a",
+          "sha256": "e0b7653e33394e56ff84e2407285b54a0bc31bd30874e385b92de9d758e9df70"
         },
         "zh-CN": {
           "path": "docs/i18n/zh-CN/README.md",
           "status": "complete",
-          "source_sha256": "5ee0a3bf641e32af184f297b8248537013f296a6a8aa65d35ce70cf30255aaa1",
-          "sha256": "e6f20b7a411dd84f8b8c4d60a893d61a9c0edc2e0efb6cddf48d3a2d499b14cd"
+          "source_sha256": "414159b0eb8a28ffcb561cfea4e3f31616a8677d8987342260a5c95f23d0f15a",
+          "sha256": "aba37407a1fd7b3fc742aa1dec1e0b1480e9fcef3f4a4b445c6ba44023022a4e"
         },
         "fr": {
           "path": "docs/i18n/fr/README.md",
           "status": "complete",
-          "source_sha256": "5ee0a3bf641e32af184f297b8248537013f296a6a8aa65d35ce70cf30255aaa1",
-          "sha256": "4247b0f365e1010d9412719dd3d1f498006eb25658285cf2e170dad03643125a"
+          "source_sha256": "414159b0eb8a28ffcb561cfea4e3f31616a8677d8987342260a5c95f23d0f15a",
+          "sha256": "d1327903b8aff21d8dae05cf4c4c7463988708b46bd043b04b009abb62938703"
         },
         "ja": {
           "path": "docs/i18n/ja/README.md",
           "status": "complete",
-          "source_sha256": "5ee0a3bf641e32af184f297b8248537013f296a6a8aa65d35ce70cf30255aaa1",
-          "sha256": "a462cf6b46cd6b29f9520f6924dd2b34a36620df3c513fd3a7a533bbd2322484"
+          "source_sha256": "414159b0eb8a28ffcb561cfea4e3f31616a8677d8987342260a5c95f23d0f15a",
+          "sha256": "8441ab6593bc5b9292bf219a670b3bd1211fa6b9d519e6338858b7acf52be633"
         },
         "de": {
           "path": "docs/i18n/de/README.md",
           "status": "complete",
-          "source_sha256": "5ee0a3bf641e32af184f297b8248537013f296a6a8aa65d35ce70cf30255aaa1",
-          "sha256": "937c9c8cc9b9165daa320d2b7ed197fec57b827b273eabe69971c6c3b7220f3b"
+          "source_sha256": "414159b0eb8a28ffcb561cfea4e3f31616a8677d8987342260a5c95f23d0f15a",
+          "sha256": "61d25601b4d711c65ebcaa77385b97d39277efcc7e51ecd8a0a7a38fda9e99c3"
         },
         "pt-BR": {
           "path": "docs/i18n/pt-BR/README.md",
           "status": "complete",
-          "source_sha256": "5ee0a3bf641e32af184f297b8248537013f296a6a8aa65d35ce70cf30255aaa1",
-          "sha256": "2e097830e9d30e8f82dac1ca96a2adb23cf02ba1ae49e2b4a5aa8bd1c6df7088"
+          "source_sha256": "414159b0eb8a28ffcb561cfea4e3f31616a8677d8987342260a5c95f23d0f15a",
+          "sha256": "ecbae629b6a7e0886747cb15fa004a47b494eeb4a5d62db57d82fe8d995b421f"
         }
       }
     },
@@ -195,43 +195,43 @@
     },
     {
       "path": "docs/agent-onboarding.md",
-      "sha256": "9021cd1436d2bb4adf533a8d20334b8f63cef259e3753a1f858d55f06162513d",
+      "sha256": "92e6504549a6bf876d3537457b47d2b673a014bd40683ee5cfae9bb0530d7863",
       "mirrors": {
         "es": {
           "path": "docs/i18n/es/docs/agent-onboarding.md",
           "status": "complete",
-          "source_sha256": "9021cd1436d2bb4adf533a8d20334b8f63cef259e3753a1f858d55f06162513d",
-          "sha256": "c41dfb4ee276f535624ac71596b6fcf7ba6b15f26889c7523067d282e70b13e2"
+          "source_sha256": "92e6504549a6bf876d3537457b47d2b673a014bd40683ee5cfae9bb0530d7863",
+          "sha256": "9a5162a36212d6a843eaecd843069175c5555edea60232b3cbab63f2bc0215fe"
         },
         "zh-CN": {
           "path": "docs/i18n/zh-CN/docs/agent-onboarding.md",
           "status": "complete",
-          "source_sha256": "9021cd1436d2bb4adf533a8d20334b8f63cef259e3753a1f858d55f06162513d",
-          "sha256": "f84fcb898bc0cbcb0bb1ed5c9f3c26dc52311e91a8f45d1d230c900751956159"
+          "source_sha256": "92e6504549a6bf876d3537457b47d2b673a014bd40683ee5cfae9bb0530d7863",
+          "sha256": "227417b1a7b5d78448c84ac7b5409bca1b406bad6419b507bc50bba31575b77c"
         },
         "fr": {
           "path": "docs/i18n/fr/docs/agent-onboarding.md",
           "status": "complete",
-          "source_sha256": "9021cd1436d2bb4adf533a8d20334b8f63cef259e3753a1f858d55f06162513d",
-          "sha256": "939f768281774e87fe1c19c0a47c6e4d35773cb718c79b349eb9930f017d589a"
+          "source_sha256": "92e6504549a6bf876d3537457b47d2b673a014bd40683ee5cfae9bb0530d7863",
+          "sha256": "49a486f4a28eefd7babf0745c4229ee4d8f250c69334734ec8898c92e96f091a"
         },
         "ja": {
           "path": "docs/i18n/ja/docs/agent-onboarding.md",
           "status": "complete",
-          "source_sha256": "9021cd1436d2bb4adf533a8d20334b8f63cef259e3753a1f858d55f06162513d",
-          "sha256": "94b39c914a6a8548a53a8d100e5775d949e41695d1dec41c219fdd5959b02f9c"
+          "source_sha256": "92e6504549a6bf876d3537457b47d2b673a014bd40683ee5cfae9bb0530d7863",
+          "sha256": "271dcf0730b8be53bf666ac31f3e6f8fc92352dd865f949da0b5399513cd823c"
         },
         "de": {
           "path": "docs/i18n/de/docs/agent-onboarding.md",
           "status": "complete",
-          "source_sha256": "9021cd1436d2bb4adf533a8d20334b8f63cef259e3753a1f858d55f06162513d",
-          "sha256": "d044a95781c7b98295c20ad639c15c7610c425b1e58d2b8754c378e0968fd2aa"
+          "source_sha256": "92e6504549a6bf876d3537457b47d2b673a014bd40683ee5cfae9bb0530d7863",
+          "sha256": "553f739e67ed35acb6f605f1e184e886038d29f5639199f71d9268c4bd065a54"
         },
         "pt-BR": {
           "path": "docs/i18n/pt-BR/docs/agent-onboarding.md",
           "status": "complete",
-          "source_sha256": "9021cd1436d2bb4adf533a8d20334b8f63cef259e3753a1f858d55f06162513d",
-          "sha256": "7f3678420bacd64529d90cd93634d3afab26b9a369ad2cd5af93ab8ca6ca5047"
+          "source_sha256": "92e6504549a6bf876d3537457b47d2b673a014bd40683ee5cfae9bb0530d7863",
+          "sha256": "21fa1fdae3e31ac7722d6e8db4f04bd17d4995ec35ccc4b934dc97a20d1b946e"
         }
       }
     },
@@ -531,43 +531,43 @@
     },
     {
       "path": "docs/architecture/core-lifecycle.md",
-      "sha256": "0f714828a9c562e6a6b23070eb4b0888834648776aee5db0940ce8ecfcff0e9d",
+      "sha256": "b51bf33cd2c2eed447759c00f8a6e11f2de8397ff8db6b48ecd6622b973e2ace",
       "mirrors": {
         "es": {
           "path": "docs/i18n/es/docs/architecture/core-lifecycle.md",
           "status": "complete",
-          "source_sha256": "0f714828a9c562e6a6b23070eb4b0888834648776aee5db0940ce8ecfcff0e9d",
-          "sha256": "5ea1735722ee52ed462c754316cdb0feccd7e819e615bfcad9e29abaa1667a73"
+          "source_sha256": "b51bf33cd2c2eed447759c00f8a6e11f2de8397ff8db6b48ecd6622b973e2ace",
+          "sha256": "2b2c2fdf811b6413dd92ede630fb69d71bdffc5670ae2107278dcf5df410bd7f"
         },
         "zh-CN": {
           "path": "docs/i18n/zh-CN/docs/architecture/core-lifecycle.md",
           "status": "complete",
-          "source_sha256": "0f714828a9c562e6a6b23070eb4b0888834648776aee5db0940ce8ecfcff0e9d",
-          "sha256": "17b1d77b766a98e96ab087cdab16a1b79df06bff12f673e40462d618d5333b06"
+          "source_sha256": "b51bf33cd2c2eed447759c00f8a6e11f2de8397ff8db6b48ecd6622b973e2ace",
+          "sha256": "81e5518c42f6e59118c99b48672195ffb53a9ba17447b403ee1ea8a3d200df97"
         },
         "fr": {
           "path": "docs/i18n/fr/docs/architecture/core-lifecycle.md",
           "status": "complete",
-          "source_sha256": "0f714828a9c562e6a6b23070eb4b0888834648776aee5db0940ce8ecfcff0e9d",
-          "sha256": "b950b7b366d1aabf43a681b81518076b96158c18e0cc96a0421aa8eab2bd6e3a"
+          "source_sha256": "b51bf33cd2c2eed447759c00f8a6e11f2de8397ff8db6b48ecd6622b973e2ace",
+          "sha256": "b4e5c6921f58fe9a2caac25147ff6604390dc468b417c1489e6b9114ffd7b0d1"
         },
         "ja": {
           "path": "docs/i18n/ja/docs/architecture/core-lifecycle.md",
           "status": "complete",
-          "source_sha256": "0f714828a9c562e6a6b23070eb4b0888834648776aee5db0940ce8ecfcff0e9d",
-          "sha256": "199a97a94206c85196a4951ddb5f4a94d5d26d6a8e5f4cc36bf21a9f64906def"
+          "source_sha256": "b51bf33cd2c2eed447759c00f8a6e11f2de8397ff8db6b48ecd6622b973e2ace",
+          "sha256": "67ddd941272316c25ecea1dd1b8b3c40669f3733fae733b924b55f7886b12a91"
         },
         "de": {
           "path": "docs/i18n/de/docs/architecture/core-lifecycle.md",
           "status": "complete",
-          "source_sha256": "0f714828a9c562e6a6b23070eb4b0888834648776aee5db0940ce8ecfcff0e9d",
-          "sha256": "7c3cab4d76eb3cceed714fc75e22278408b29e183ae580faf34d9cf7c6d08773"
+          "source_sha256": "b51bf33cd2c2eed447759c00f8a6e11f2de8397ff8db6b48ecd6622b973e2ace",
+          "sha256": "f0bfed74bc493fc5d6a32310c8fd771efcb606c7575b25c54e585f98b06b4570"
         },
         "pt-BR": {
           "path": "docs/i18n/pt-BR/docs/architecture/core-lifecycle.md",
           "status": "complete",
-          "source_sha256": "0f714828a9c562e6a6b23070eb4b0888834648776aee5db0940ce8ecfcff0e9d",
-          "sha256": "e0b2b5727a91bda859a0443af54df76b99720d41cb28a0ba3f8351eea3fb5bf0"
+          "source_sha256": "b51bf33cd2c2eed447759c00f8a6e11f2de8397ff8db6b48ecd6622b973e2ace",
+          "sha256": "c7a68b69187523743ed1b9f79b8ca57b66d0c3c32281d30f066cfbbf37aaa315"
         }
       }
     },

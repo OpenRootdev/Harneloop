@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/gate-record.schema.json",
+  "title": "Harneloop Completion Gate Record",
+  "description": "Stored as trials/trial-NNNN/gate.json on the candidate arm only. Records each completion-gate round (report, feedback sent, repair turn metadata, target's new stop record, and budget used). Never becomes a verdict.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "trial_id",
+    "arm",
+    "candidate_id",
+    "enabled",
+    "ran",
+    "status",
+    "rounds_run",
+    "repair_turns_used",
+    "max_repair_turns",
+    "rounds"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "trial_id": { "type": "string", "pattern": "^trial-\\d{4,}$" },
+    "arm": { "type": "string", "const": "candidate" },
+    "candidate_id": { "type": ["string", "null"] },
+    "config_path": { "type": ["string", "null"] },
+    "enabled": { "type": "boolean" },
+    "ran": { "type": "boolean" },
+    "status": {
+      "type": "string",
+      "enum": [
+        "running",
+        "not_configured",
+        "disabled",
+        "skipped_non_criteria_met",
+        "passed",
+        "exhausted",
+        "budget_exhausted",
+        "operator_stopped",
+        "stopped_on_target_stop"
+      ]
+    },
+    "skipped_reason": { "type": "string" },
+    "rounds_run": { "type": "integer", "minimum": 0 },
+    "repair_turns_used": { "type": "integer", "minimum": 0 },
+    "max_repair_turns": { "type": "integer", "minimum": 0 },
+    "public_criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "statement"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["computed", "judged", "visual"] },
+          "statement": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "final_report": { "type": ["object", "null"] },
+    "rounds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["round", "report", "feedback", "repair_turn", "new_stop_record", "budget_used"],
+        "properties": {
+          "round": { "type": "integer", "minimum": 1 },
+          "checked_stop_reason": { "type": "string" },
+          "report": { "type": "object" },
+          "feedback": { "type": ["string", "null"] },
+          "repair_turn": { "type": ["object", "null"] },
+          "new_stop_record": { "type": ["object", "null"] },
+          "budget_used": { "type": "object" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "budget_used": { "type": "object" },
+    "budget_remaining": { "type": "object" }
+  },
+  "additionalProperties": true
+}

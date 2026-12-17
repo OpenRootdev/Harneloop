@@ -21,12 +21,14 @@ Ask only unresolved questions that can materially change the target, environment
 
 ## Close Every Attempt
 
-1. Plan the attempt and expected artifacts.
-2. Start a run, perform the real task, and attach useful artifacts.
-3. Finish the run. Execution success means the task ran; it does not prove result quality.
-4. Inspect the artifacts and add observations.
-5. Run `harneloop attempt conclude` with one decision:
-   - `accept`: evidence passes and no candidate is justified.
+1. Declare criteria in `criteria.yaml` with `harneloop criteria add` (including negative controls such as a pristine snapshot, mutation script, or degraded artifact), and prove computed checks in temporary copies with `harneloop criteria prove`.
+2. Plan the attempt and its expected artifacts with `harneloop attempt plan`. Criteria freeze automatically from `criteria.yaml` when present (`--criterion ID=KIND:STATEMENT` and `--success-check` also work).
+3. For automated isolated trials, declare a target profile with `harneloop profile add` (check readiness with `harneloop profile test`) and run `harneloop trial run` (`trial status` and `trial stop` manage long or interrupted trials). Candidates may optionally enable a target-harness completion gate via `agent-facing/gate.yaml` (reference candidate in `examples/completion-gate/`); gate rounds are recorded in `gate.json` separately from verdicts. Pass `--judge-profile` and `--probe-writer-profile` (or run `harneloop judge run` and `harneloop probe run` afterwards) to evaluate submissions on the evaluation plane; calibrate judges on near-miss negatives first with `harneloop judge calibrate`, and answer escalated spec questions with `harneloop judge answer`. Otherwise start a run manually, perform the real task, and attach useful artifacts.
+4. Record why the run stopped with `harneloop run stop`: the reason, each criterion's claimed status, budget used and remaining, and what was not checked. Every stop gets one, including yours; an operator stop with budget left needs a note.
+5. Finish the run. Execution success means the task ran; it does not prove result quality.
+6. Inspect the artifacts and record one verdict per criterion with `harneloop verdict add`. In units with `criteria.yaml`, a computed check verdict supports `accept` only when its criterion has a current discriminating proof from `harneloop criteria prove`; an executed probe also decides computed criteria, and a calibrated judge or a person's review (`human`) decides judged and visual criteria.
+7. Run `harneloop attempt conclude` with one decision and its reason. Harneloop derives the outcome from the verdicts; do not pass `--outcome`.
+   - `accept`: every criterion passes and no candidate is justified.
    - `create_candidate`: a harness change should be tested.
    - `rerun`: the attempt or evidence plan needs correction first.
    - `request_input`: missing user or external input blocks a sound judgment.
@@ -44,4 +46,4 @@ Reuse suitable existing tools and prior work. Move a coherent candidate to `read
 
 ## Recover From Context Loss
 
-Run `harneloop brief <unit>` again. The framework-managed brief is the compact source for the active target, intake state, latest evaluation decision, and next action.
+Run `harneloop brief <unit>` again. The framework-managed brief is the compact source for the active target, intake state, latest evaluation decision, drift, and next action. Resolve drift before new work: runs with no conclusion, candidates without evidence, `false_completion` stops, operator stops with budget left, trials whose final stop still had uncovered or non-discriminating completion-gate checks, unproven/non-discriminating/stale criteria, uncalibrated or stale judges, and open probe escalations or spec questions.

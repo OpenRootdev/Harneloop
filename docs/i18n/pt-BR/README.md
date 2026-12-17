@@ -4,7 +4,7 @@
 
 <p>Evolução do harness para agentes de IA orientada por artefatos.</p>
 
-<p><a href="https://harneloop.kaelux.dev/">Site</a> · <a href="#agent-quick-start">Início rápido</a> · <a href="#documentation">Documentação</a></p>
+<p><a href="https://harneloop.kaelux.org/">Site</a> · <a href="#agent-quick-start">Início rápido</a> · <a href="#documentation">Documentação</a></p>
 
 </div>
 
@@ -33,12 +33,12 @@ Use o Harneloop quando um agente repete erros semelhantes e você consegue inspe
 5. **Mantenha o que funciona.** Preserve melhorias sustentadas e uma versão que possa restaurar.
 
 <p align="center">
-  <a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4">
-    <img src="https://harneloop.kaelux.dev/media/harneloop-video-poster.png" alt="Veja como o Harneloop funciona: de um objetivo a um harness reutilizável" width="900" />
+  <a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4">
+    <img src="https://harneloop.kaelux.org/media/harneloop-video-poster.png" alt="Veja como o Harneloop funciona: de um objetivo a um harness reutilizável" width="900" />
   </a>
 </p>
 
-<p align="center"><a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Veja como o Harneloop funciona - 3:40</a></p>
+<p align="center"><a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4"><img src="../../assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Veja como o Harneloop funciona - 3:40</a></p>
 
 Cada família de tarefas tem uma **unidade de harness**: um espaço portátil que reúne objetivo, ferramentas, tentativas, evidências e melhorias. Você pode pausar e continuar depois sem reiniciar a investigação.
 
@@ -147,6 +147,9 @@ my-harness-unit/
   unit.yaml                 identity and current version
   UNIT_AGENT.md             instructions for agents entering the unit
   operational-map.md        current understanding of tools, artifacts, and workflow
+  criteria.yaml             declared criteria and controls for computed checks
+  judges/                   judge policy overrides, calibrations, and cached spec questions
+  profiles/                 target profiles (adapter, model, effort, tier, budget)
   target/                   task goal and suggested first tests
   environment/              contract for commands, MCP tools, apps, and artifact paths
   agent-facing/             promoted instructions and context
@@ -156,6 +159,7 @@ my-harness-unit/
   regression-cases/         failures that future candidates should not repeat
   candidates/               isolated proposed harness changes
   runtime/                  local runs and captured artifacts
+  trials/                   local isolated trial records (excluded from packages)
   versions/                 restorable promoted snapshots
   provenance/               human-readable change history
 ```
@@ -176,7 +180,7 @@ O pacote `thin` padrão contém conhecimento promovido e contratos necessários 
 2. **Mapeie o ambiente.** O agente operador descobre como a tarefa real é executada e de onde vêm evidências úteis.
 3. **Reconcilie premissas.** Antes da primeira execução real, o contexto importante é confirmado, delegado ou marcado claramente como inferido.
 4. **Execute uma linha de base.** O agente tenta a tarefa antes de alterar o harness.
-5. **Inspecione e conclua.** Avalia artefatos e aceita, muda, repete, solicita informações ou para explicitamente.
+5. **Inspecione e conclua.** Registra por que a execução parou e um veredito por critério. O Harneloop deriva o resultado, e o agente aceita, muda, repete, solicita informações ou para explicitamente.
 6. **Crie ou amplie candidatos quando necessário.** Mudanças relacionadas se acumulam em lotes coerentes isolados; problemas independentes podem ter candidatos paralelos.
 7. **Valide proporcionalmente ao risco.** Usa verificações estruturais, direcionadas, representativas ou completas e anexa evidências.
 8. **Promova, revise, aguarde ou pare.** Melhorias sustentadas viram uma versão; candidatos fracos são revisados ou rejeitados.
@@ -264,7 +268,9 @@ Se você é o agente operador:
 - Use comandos Harneloop para execuções, artefatos, evidências, promoção, reversão, espera, parada e retomada.
 - Pergunte antes de adicionar credenciais, serviços pagos, acesso externo, ferramentas sensíveis à segurança ou infraestrutura cara.
 - Atualize o mapa operacional quando premissas, caminhos de artefatos, ferramentas ou automação mudarem.
-- Nunca pare só na conclusão da execução: inspecione artefatos e registre uma decisão explícita com `harneloop attempt conclude`.
+- Declare critérios em `criteria.yaml` com `harneloop criteria add` e prove verificações calculadas contra controles negativos com `harneloop criteria prove` antes de usá-los para aceitar trabalho.
+- Calibre configurações de juiz em negativos de quase acerto com `harneloop judge calibrate`, execute revisões limpas com `harneloop judge run`, execute sondas em sandbox com `harneloop probe run` e resolva perguntas de especificação escaladas com `harneloop judge answer`.
+- Nunca pare só na conclusão da execução: registre por que ela parou com `harneloop run stop`, um veredito por critério com `harneloop verdict add` e uma decisão explícita com `harneloop attempt conclude`. O resultado é derivado dos vereditos, nunca declarado.
 
 A introdução legível por máquina está disponível com:
 
@@ -355,9 +361,12 @@ A maioria dos usuários deve começar com os padrões. A primeira configuração
 | Arquivo ou área | Quando alterar |
 |---|---|
 | `operational-map.md` | Ferramentas, locais de artefatos, premissas, restrições ou fluxo mudam |
+| `criteria.yaml` | Critérios de aceitação, verificações calculadas, limites ou controles negativos mudam |
+| `judges/` | Substituições de política do juiz (`judges/policy.md`), registros de calibração (`judges/<config-id>/calibration.json`) ou respostas de especificação em cache (`judges/spec-questions.json`) mudam |
+| `profiles/<name>.yaml` | Adaptador-alvo, modelo, esforço, nível de capacidade, modo de isolamento, orçamento, turnos de reparo ou política de contexto mudam |
 | `target/brief.yaml` | Família de tarefas, definição de sucesso, artefatos esperados ou riscos mudam |
 | `environment/contract.yaml` | Comandos, ferramentas MCP, modos de configuração e interação ou caminhos de saída mudam |
-| `agent-facing/` | Um candidato testado promove instruções novas ou contexto reutilizável |
+| `agent-facing/` | Um candidato testado promove instruções novas, configuração do portão de conclusão ou contexto reutilizável |
 | `observers/` e `validators/` | A unidade precisa de melhor inspeção ou verificações determinísticas |
 | `regression-cases/` | Uma falha descoberta deve ser testada nas próximas iterações |
 | `tools/` e `infrastructure/` | Melhor desempenho exige capacidades ou serviços específicos da unidade |
@@ -406,10 +415,23 @@ Os comandos explícitos são voltados a agentes, automação e usuários técnic
 harneloop init-unit ./my-unit --id my-unit --name "My Harness Unit" --template artifact-review
 harneloop target set my-unit --task "..." --success "..."
 harneloop environment connect my-unit --name "..." --mode existing --description "..."
+harneloop criteria add my-unit --id layout --kind visual --statement "..." --source "User prompt"
+harneloop criteria prove my-unit
+harneloop judge calibrate my-unit --config-id judge-v6 --profile judge-clean --negative graded_failure:./near-miss --known-good ./known-good
+harneloop judge run my-unit --profile judge-clean --config-id judge-v6 --trial trial-0001
+harneloop probe run my-unit --trial trial-0001 --writer-profile writer-clean
+harneloop judge answer my-unit sq-0001 --open --note "Either behavior is permitted"
+harneloop profile add my-unit --name clean-target --adapter codex-cli --model gpt-5.4-mini --effort low --isolation clean --wall-seconds 300
+harneloop profile test my-unit clean-target
 harneloop attempt plan my-unit --goal "..." --method "..."
-harneloop run start my-unit --task "Baseline attempt"
+harneloop trial run my-unit --profile clean-target --arm baseline --task "..." --trials 1
+harneloop trial status my-unit
+harneloop run start my-unit --task "Baseline attempt" --attempt-id attempt-0001
 harneloop artifact add my-unit run-0001 ./output.png --kind image
+harneloop run stop my-unit run-0001 --reason criteria_met --claim layout=met:artifact-0001
 harneloop run finish my-unit run-0001 --status succeeded --summary "Baseline captured"
+harneloop verdict add my-unit run-0001 --criterion layout --result fail --source human --reviewer "..."
+harneloop attempt conclude my-unit attempt-0001 --run-id run-0001 --decision create_candidate --summary "..." --confidence medium
 harneloop candidate create my-unit --summary "Improve artifact construction" --plane target_harness --validation-tier representative
 harneloop run start my-unit --task "Test candidate improvement" --candidate-id cand-0001
 harneloop artifact add my-unit run-0002 ./improved-output.png --kind image
@@ -429,13 +451,17 @@ A sequência é ilustrativa, não uma receita fixa. Agentes com ferramentas pode
 - Arquivos de controle YAML e JSON são gravados atomicamente.
 - Alocação concorrente de IDs e operações de leitura-modificação-gravação usam bloqueios locais do harness.
 - Execuções finalizadas não podem ser alteradas nem finalizadas novamente.
+- Os resultados das tentativas são derivados dos vereditos registrados; em unidades com `criteria.yaml`, vereditos de verificações calculadas sustentam `accept` somente quando `harneloop criteria prove` registrou uma prova discriminante atual em cópias temporárias sem tocar no workspace real.
+- Ensaios isolados (`harneloop trial run`) executam em cópias temporárias do workspace ou contêineres com ambientes depurados, snapshots imaculados, imposição de orçamento de tempo de execução e registros estruturados obrigatórios de parada, sem expor credenciais do host nem modificar a pasta de origem.
+- Portões de conclusão pertencentes a candidatos (`agent-facing/gate.yaml` ou `gate.yaml` no material do candidato; exemplo de referência em `examples/completion-gate/`) executam somente no braço `candidate`, reexecutam apenas os comandos de verificação declarados pelo próprio alvo (`criteria[*].checks`) contra cópias temporárias do workspace e do snapshot imaculado, nunca expõem comandos, controles ou provas de `criteria.yaml` e permanecem estritamente separados do pipeline de vereditos.
+- Revisões de juiz (`harneloop judge run`) enviam apenas pacotes limpos (nunca transcrições do produtor, raciocínio, autorrelatos ou respostas de especificação em cache), verificam literalmente cada cláusula de especificação citada, encaminham critérios de concorrência, tempo, ordenação, desempenho, limiares numéricos e dados externos para sondas independentemente da confiança, executam cada sonda em seu próprio processo com seu próprio timeout a partir de um writer em sandbox, verificam sondas falhas por rederivação cega e um segundo writer novo, aplicam respostas de especificação em cache após o julgamento como regras a cada sujeito incluindo `known_good` e exigem calibração em negativos de quase acerto (`harneloop judge calibrate`) antes que um juiz possa decidir critérios puramente `judged` ou `visual`.
 - Overlays de candidatos não podem alterar o estado protegido do framework.
 - Referências de evidências devem existir ao anexar e na promoção.
 - Evidências devem corresponder à versão-base atual e ao nível de validação declarado do candidato.
 - Candidatos paralelos sobrevivem a outra promoção, mas precisam de rebase e novas evidências antes de serem promovidos.
 - Versões promovidas são armazenadas como snapshots restauráveis.
 - A reversão é uma ação registrada do framework.
-- Pacotes thin excluem dados de execução, candidatos, caches e arquivos comuns de segredos.
+- Pacotes thin excluem dados de execução, ensaios, candidatos, caches e arquivos comuns de segredos.
 
 <a id="documentation"></a>
 ## Documentação

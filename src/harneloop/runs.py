@@ -14,6 +14,7 @@ from .yamlio import read_yaml, write_yaml
 
 
 VALID_RUN_STATUSES = {"running", "succeeded", "failed", "stopped"}
+STOP_RECORD_NAME = "stop.yaml"
 
 
 def runtime_root(unit_root: Path) -> Path:
@@ -210,6 +211,11 @@ def finish_run(unit_root: Path, run_id: str, status: str, summary: str | None = 
         run_record = read_run(unit_root, run_id)
         if run_record.get("status") != "running":
             raise HarneloopError(f"Run is already finished and cannot be finished again: {run_id}")
+        if status == "stopped" and not (run_path(unit_root, run_id) / STOP_RECORD_NAME).exists():
+            raise HarneloopError(
+                f"Record why `{run_id}` stopped before finishing it as stopped: "
+                f"`harneloop run stop <unit> {run_id} --reason ...`"
+            )
         run_record["status"] = status
         run_record["summary"] = summary
         run_record["finished_at"] = now_iso()

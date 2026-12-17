@@ -92,9 +92,13 @@ Optional follow-up:
 - Goal, success strategy, validation preference, and suggested artifacts become a target brief: `harneloop target set`.
 - The current working map of the unit is captured and revised in `operational-map.md`.
 - Existing commands, MCP servers, manual steps, or custom tools become an environment contract: `harneloop environment connect`.
-- The first real workflow becomes an attempt plan: `harneloop attempt plan`.
+- Acceptance criteria and controls live in `criteria.yaml`: declare them with `harneloop criteria add`, capture read-only starting states with `harneloop criteria snapshot`, inspect status with `harneloop criteria list`, and prove computed checks in temporary copies with `harneloop criteria prove`.
+- Reusable target configurations live in `profiles/<name>.yaml`: declare them with `harneloop profile add` (including optional `--repair-turns`, defaulting by tier: `small` = 3, `mid` = 2, `frontier` = 1), inspect them with `harneloop profile list`, and check adapter readiness without spending a model call with `harneloop profile test`.
+- Isolated baseline and candidate trials run with `harneloop trial run`, report live or interrupted state with `harneloop trial status`, and record an operator stop with `harneloop trial stop`. A candidate may optionally enable a completion gate by declaring `agent-facing/gate.yaml` (see the copyable reference candidate in `examples/completion-gate/`); gate rounds are recorded in `gate.json` separately from evaluation verdicts.
+- Clean judge reviews, probes, calibration, and cached spec answers live under `judges/` and `trials/trial-NNNN/{judge,probes}/`: calibrate judges on near-miss negatives with `harneloop judge calibrate`, review submissions with `harneloop judge run`, execute sandboxed probes with `harneloop probe run` (inspect with `harneloop probe list`), and answer escalated spec questions once with `harneloop judge answer` (list with `harneloop judge questions`).
+- The first real workflow becomes an attempt plan: `harneloop attempt plan`, which freezes criteria from `criteria.yaml` when present (`--criterion` and `--success-check` remain available).
 - Produced outputs become run artifacts: `harneloop run start`, `harneloop artifact add`, `harneloop run finish`.
-- Result quality and the next lifecycle decision are recorded with `harneloop attempt conclude`.
+- Why each run stopped is recorded with `harneloop run stop`, and each criterion's verdict with `harneloop verdict add`; `harneloop attempt conclude` derives the outcome from the verdicts and records the next lifecycle decision.
 - Harness changes become candidates and require evidence before promotion.
 - User defaults can be managed with `harneloop settings`.
 - Local harness units can be listed or registered with `harneloop units`. Once registered, their ID or name works in unit-scoped commands from any directory.
@@ -107,9 +111,9 @@ The agent should aim to run repeated testing and improvement loops without requi
 
 If a required artifact or human judgment is delayed, use `harneloop state wait`. If the unit appears to hit a capability limit, use `harneloop state stop` with a concrete reason and next action.
 
-Finishing a run records execution status; it does not prove that the produced result is good. Inspect the artifacts and conclude every attempt with one explicit decision: accept the current harness, create a candidate, rerun with a corrected plan, request missing input, or stop. A good first result may be accepted with no candidate. Missing expected evidence cannot support an unqualified pass.
+Finishing a run records execution status; it does not prove that the produced result is good. Record why the run stopped and a verdict for each criterion, then conclude every attempt with one explicit decision: accept the current harness, create a candidate, rerun with a corrected plan, request missing input, or stop. Harneloop derives the outcome from the verdicts. `accept` needs a passing verdict backed by a proved discriminating check (`harneloop criteria prove`) or an executed probe for every computed criterion; a calibrated judge or a person's review (`human`) also decides judged and visual criteria. A good first result may be accepted with no candidate. Missing expected evidence cannot support an unqualified pass.
 
-When entering or resuming work on a unit, run `harneloop brief <unit>`. The generated brief is scoped to that harness unit, so unrelated work in the same agent session remains unaffected.
+When entering or resuming work on a unit, run `harneloop brief <unit>`. The generated brief is scoped to that harness unit, so unrelated work in the same agent session remains unaffected. It also flags drift: runs with no conclusion, candidates without evidence, `false_completion` stops, operator stops with budget left, trials whose final stop still had uncovered or non-discriminating completion-gate checks, unproven, non-discriminating, or stale criteria, uncalibrated or stale judges, and open probe escalations or spec questions.
 
 ## Candidate Batching And Parallel Work
 

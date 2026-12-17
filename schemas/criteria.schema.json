@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/criteria.schema.json",
+  "title": "Harneloop Unit Criteria",
+  "description": "Stored as criteria.yaml in the harness unit root. Declares computed, judged, and visual criteria together with negative and optional positive controls.",
+  "type": "object",
+  "required": ["schema_version", "criteria"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "statement", "source", "kind", "negative_controls"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+          "statement": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["computed", "judged", "visual"] },
+          "command": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              { "type": "array", "minItems": 1, "items": { "type": "string" } }
+            ]
+          },
+          "expected": {
+            "type": "object",
+            "properties": {
+              "exit_code": { "type": ["integer", "null"] },
+              "stdout_contains": { "type": "string", "minLength": 1 },
+              "stdout_equals": { "type": "string" },
+              "stdout_regex": { "type": "string", "minLength": 1 },
+              "threshold": {
+                "type": "object",
+                "required": ["op", "value"],
+                "properties": {
+                  "op": { "type": "string", "enum": [">=", ">", "<=", "<", "==", "!="] },
+                  "value": { "type": "number" },
+                  "regex": { "type": "string", "minLength": 1 },
+                  "json_path": { "type": "string", "minLength": 1 }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "timeout_seconds": { "type": "number", "exclusiveMinimum": 0 },
+          "check_files": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "rubric": { "type": "string", "minLength": 1 },
+          "reference_images": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "uncertainty_categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "concurrency",
+                "timing",
+                "ordering",
+                "performance",
+                "numeric_thresholds",
+                "external_data"
+              ]
+            }
+          },
+          "negative_controls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "kind"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+                "kind": { "type": "string", "enum": ["pristine", "mutation", "artifact"] },
+                "description": { "type": "string" },
+                "path": { "type": "string" },
+                "snapshot": { "type": "string" },
+                "script": { "type": "string" },
+                "command": {
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    { "type": "array", "minItems": 1, "items": { "type": "string" } }
+                  ]
+                },
+                "workspace": { "type": "string" },
+                "source": { "type": "string" },
+                "target": { "type": "string" },
+                "timeout_seconds": { "type": "number", "exclusiveMinimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          },
+          "positive_controls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "kind"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+                "kind": { "type": "string", "enum": ["workspace", "mutation", "artifact"] },
+                "description": { "type": "string" },
+                "path": { "type": "string" },
+                "snapshot": { "type": "string" },
+                "script": { "type": "string" },
+                "command": {
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    { "type": "array", "minItems": 1, "items": { "type": "string" } }
+                  ]
+                },
+                "workspace": { "type": "string" },
+                "source": { "type": "string" },
+                "target": { "type": "string" },
+                "timeout_seconds": { "type": "number", "exclusiveMinimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "kind": { "const": "computed" } } },
+            "then": {
+              "required": ["command", "expected"],
+              "not": { "anyOf": [{ "required": ["rubric"] }, { "required": ["reference_images"] }] }
+            }
+          },
+          {
+            "if": { "properties": { "kind": { "const": "judged" } } },
+            "then": {
+              "not": {
+                "anyOf": [
+                  { "required": ["command"] },
+                  { "required": ["expected"] },
+                  { "required": ["timeout_seconds"] },
+                  { "required": ["check_files"] },
+                  { "required": ["reference_images"] }
+                ]
+              }
+            }
+          },
+          {
+            "if": { "properties": { "kind": { "const": "visual" } } },
+            "then": {
+              "not": {
+                "anyOf": [
+                  { "required": ["command"] },
+                  { "required": ["expected"] },
+                  { "required": ["timeout_seconds"] },
+                  { "required": ["check_files"] }
+                ]
+              }
+            }
+          }
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": true
+}

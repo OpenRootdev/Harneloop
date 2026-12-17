@@ -31,6 +31,9 @@ DEFAULT_PREFERENCES: dict[str, Any] = {
         "token_efficiency_mode": False,
         "unit_registry_enabled": True,
     },
+    "brief": {
+        "stale_candidate_days": 7,
+    },
 }
 
 

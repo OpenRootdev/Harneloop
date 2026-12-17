@@ -2,10 +2,23 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+
+def replace_file(source: str | Path, target: Path) -> None:
+    """Atomically replace `target`, retrying briefly while a Windows reader holds it open."""
+    for attempt in range(50):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == 49:
+                raise
+            time.sleep(0.02)
 
 
 def read_yaml(path: Path) -> dict[str, Any]:
@@ -35,7 +48,7 @@ def write_yaml(path: Path, data: dict[str, Any]) -> None:
             yaml.safe_dump(data, handle, sort_keys=False)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp_path, path)
+        replace_file(temp_path, path)
     finally:
         if temp_path and Path(temp_path).exists():
             Path(temp_path).unlink()

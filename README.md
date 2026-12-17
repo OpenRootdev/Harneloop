@@ -4,7 +4,7 @@
 
 <p>Artifact-aware harness evolution for AI agents.</p>
 
-<p><a href="https://harneloop.kaelux.dev/">Website</a> · <a href="#agent-quick-start">Quick start</a> · <a href="#documentation">Documentation</a></p>
+<p><a href="https://harneloop.kaelux.org/">Website</a> · <a href="#agent-quick-start">Quick start</a> · <a href="#documentation">Documentation</a></p>
 
 </div>
 
@@ -31,12 +31,12 @@ Use Harneloop when an agent keeps making similar mistakes and you can inspect wh
 5. **Keep what works.** Preserve supported improvements and a version you can restore.
 
 <p align="center">
-  <a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4">
-    <img src="https://harneloop.kaelux.dev/media/harneloop-video-poster.png" alt="Watch how Harneloop works: from a goal to a reusable harness" width="900" />
+  <a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4">
+    <img src="https://harneloop.kaelux.org/media/harneloop-video-poster.png" alt="Watch how Harneloop works: from a goal to a reusable harness" width="900" />
   </a>
 </p>
 
-<p align="center"><a href="https://harneloop.kaelux.dev/media/harneloop-how-it-works.mp4"><img src="docs/assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Watch how Harneloop works — 3:40</a></p>
+<p align="center"><a href="https://harneloop.kaelux.org/media/harneloop-how-it-works.mp4"><img src="docs/assets/readme-play.svg" alt="" width="18" height="18" align="absmiddle" /> Watch how Harneloop works — 3:40</a></p>
 
 Each task family has a **Harness Unit**: a portable workspace that keeps the goal, tools, attempts, evidence, and improvements together. You can pause it and continue later without starting the investigation from scratch.
 
@@ -138,6 +138,9 @@ my-harness-unit/
   unit.yaml                 identity and current version
   UNIT_AGENT.md             instructions for agents entering the unit
   operational-map.md        current understanding of tools, artifacts, and workflow
+  criteria.yaml             declared criteria and controls for computed checks
+  judges/                   judge policy overrides, calibrations, and cached spec questions
+  profiles/                 target profiles (adapter, model, effort, tier, budget)
   target/                   task goal and suggested first tests
   environment/              contract for commands, MCP tools, apps, and artifact paths
   agent-facing/             promoted instructions and context
@@ -147,6 +150,7 @@ my-harness-unit/
   regression-cases/         failures that future candidates should not repeat
   candidates/               isolated proposed harness changes
   runtime/                  local runs and captured artifacts
+  trials/                   local isolated trial records (excluded from packages)
   versions/                 restorable promoted snapshots
   provenance/               human-readable change history
 ```
@@ -165,7 +169,7 @@ The default `thin` package contains the promoted knowledge and contracts needed 
 2. **Map the environment.** The operating agent discovers how the real task is performed and where useful evidence comes from.
 3. **Reconcile assumptions.** Important context is confirmed, delegated, or clearly marked as inferred before the first real run.
 4. **Run a baseline.** The agent attempts the task before changing the harness.
-5. **Inspect and conclude.** It evaluates the artifacts and explicitly accepts, changes, reruns, requests input, or stops.
+5. **Inspect and conclude.** It records why the run stopped and a verdict for each criterion. Harneloop derives the outcome, and the agent explicitly accepts, changes, reruns, requests input, or stops.
 6. **Create or extend candidates when needed.** Related changes accumulate in coherent isolated batches; independent issues can have parallel candidates.
 7. **Validate in proportion to risk.** The agent uses structural, targeted, representative, or full checks and attaches evidence.
 8. **Promote, revise, wait, or stop.** Supported improvements become a version. Weak candidates are revised or rejected.
@@ -245,7 +249,9 @@ If you are the operating agent:
 - Use Harneloop commands for runs, artifacts, evidence, promotion, rollback, wait, stop, and resume.
 - Ask before adding credentials, paid services, external access, security-sensitive tools, or expensive infrastructure.
 - Update the operational map when assumptions, artifact paths, tools, or automation change.
-- Never stop at run completion: inspect the artifacts and record an explicit decision with `harneloop attempt conclude`.
+- Declare criteria in `criteria.yaml` with `harneloop criteria add` and prove computed checks against negative controls with `harneloop criteria prove` before relying on them to accept work.
+- Calibrate judge configurations on near-miss negatives with `harneloop judge calibrate`, run clean reviews with `harneloop judge run`, execute sandboxed probes with `harneloop probe run`, and resolve escalated spec questions with `harneloop judge answer`.
+- Never stop at run completion: record why the run stopped with `harneloop run stop`, a verdict for each criterion with `harneloop verdict add`, and an explicit decision with `harneloop attempt conclude`. The outcome is derived from the verdicts, never claimed.
 
 Machine-readable onboarding is available through:
 
@@ -331,9 +337,12 @@ Most users should begin with the defaults. The first useful configuration is usu
 | File or area | Change it when |
 |---|---|
 | `operational-map.md` | Tools, artifact locations, assumptions, constraints, or the workflow changes |
+| `criteria.yaml` | Acceptance criteria, computed checks, thresholds, or negative controls change |
+| `judges/` | Judge policy overrides (`judges/policy.md`), calibration records (`judges/<config-id>/calibration.json`), or cached spec answers (`judges/spec-questions.json`) change |
+| `profiles/<name>.yaml` | Target adapter, model, effort, capability tier, isolation mode, budget, repair turns, or context policy changes |
 | `target/brief.yaml` | The task family, success definition, expected artifacts, or known risks change |
 | `environment/contract.yaml` | Commands, MCP tools, setup mode, interaction mode, or output paths change |
-| `agent-facing/` | A tested candidate promotes new instructions or reusable context |
+| `agent-facing/` | A tested candidate promotes new instructions, completion-gate config, or reusable context |
 | `observers/` and `validators/` | The unit needs better artifact inspection or deterministic checks |
 | `regression-cases/` | A discovered failure should be tested in future iterations |
 | `tools/` and `infrastructure/` | Better performance requires unit-specific capabilities or services |
@@ -379,10 +388,23 @@ The explicit commands are intended for agents, automation, and technical users:
 harneloop init-unit ./my-unit --id my-unit --name "My Harness Unit" --template artifact-review
 harneloop target set my-unit --task "..." --success "..."
 harneloop environment connect my-unit --name "..." --mode existing --description "..."
+harneloop criteria add my-unit --id layout --kind visual --statement "..." --source "User prompt"
+harneloop criteria prove my-unit
+harneloop judge calibrate my-unit --config-id judge-v6 --profile judge-clean --negative graded_failure:./near-miss --known-good ./known-good
+harneloop judge run my-unit --profile judge-clean --config-id judge-v6 --trial trial-0001
+harneloop probe run my-unit --trial trial-0001 --writer-profile writer-clean
+harneloop judge answer my-unit sq-0001 --open --note "Either behavior is permitted"
+harneloop profile add my-unit --name clean-target --adapter codex-cli --model gpt-5.4-mini --effort low --isolation clean --wall-seconds 300
+harneloop profile test my-unit clean-target
 harneloop attempt plan my-unit --goal "..." --method "..."
-harneloop run start my-unit --task "Baseline attempt"
+harneloop trial run my-unit --profile clean-target --arm baseline --task "..." --trials 1
+harneloop trial status my-unit
+harneloop run start my-unit --task "Baseline attempt" --attempt-id attempt-0001
 harneloop artifact add my-unit run-0001 ./output.png --kind image
+harneloop run stop my-unit run-0001 --reason criteria_met --claim layout=met:artifact-0001
 harneloop run finish my-unit run-0001 --status succeeded --summary "Baseline captured"
+harneloop verdict add my-unit run-0001 --criterion layout --result fail --source human --reviewer "..."
+harneloop attempt conclude my-unit attempt-0001 --run-id run-0001 --decision create_candidate --summary "..." --confidence medium
 harneloop candidate create my-unit --summary "Improve artifact construction" --plane target_harness --validation-tier representative
 harneloop run start my-unit --task "Test candidate improvement" --candidate-id cand-0001
 harneloop artifact add my-unit run-0002 ./improved-output.png --kind image
@@ -401,13 +423,17 @@ This sequence is illustrative, not a fixed recipe. Tool-driven agents may perfor
 - YAML and JSON control files are written atomically.
 - Concurrent ID allocation and read-modify-write operations use harness-local locks.
 - Finished runs cannot be changed or finished again.
+- Attempt outcomes are derived from recorded verdicts; in units with `criteria.yaml`, computed check verdicts support `accept` only when `harneloop criteria prove` has recorded a current discriminating proof in temporary copies without touching the real workspace.
+- Isolated trials (`harneloop trial run`) execute in temporary workspace copies or containers with scrubbed environments, pristine snapshots, wall-time budget enforcement, and required structured stop records without exposing host credentials or modifying the source folder.
+- Candidate-owned completion gates (`agent-facing/gate.yaml` or `gate.yaml` in candidate material; reference example in `examples/completion-gate/`) run only on the `candidate` arm, rerun only the target's own declared check commands (`criteria[*].checks`) against temporary copies of the workspace and pristine snapshot, never expose `criteria.yaml` commands, controls, or proofs, and stay strictly separate from the verdict pipeline.
+- Judge reviews (`harneloop judge run`) send only clean packets (never producer transcripts, reasoning, self-reports, or cached spec answers), verify every quoted spec clause verbatim, route concurrency, timing, ordering, performance, numeric-threshold, and external-data criteria to probes regardless of confidence, run each probe in its own process with its own timeout from a sandboxed writer, verify failing probes via blind re-derivation and a fresh second writer, apply cached spec answers post-judging as rules to every subject including `known_good`, and require near-miss calibration (`harneloop judge calibrate`) before a judge can decide pure `judged` or `visual` criteria.
 - Candidate overlays cannot modify protected framework state.
 - Evidence references must exist when attached and at promotion time.
 - Candidate evidence must match the candidate's current base version and declared validation tier.
 - Parallel candidates survive another promotion but must rebase and collect fresh evidence before promotion.
 - Promoted versions are stored as restorable snapshots.
 - Rollback is a recorded framework action.
-- Thin packages exclude runtime data, candidates, caches, and common secret files.
+- Thin packages exclude runtime data, trials, candidates, caches, and common secret files.
 
 ## Documentation
 

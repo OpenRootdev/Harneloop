@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/judge-review.schema.json",
+  "title": "Harneloop Judge Review Record",
+  "description": "Stored under trials/<trial-id>/judge/ or runtime/runs/<run-id>/judge/. Records a clean reading judge's validated output, verbatim quote checks, and uncertainty-category routing.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "config_id",
+    "profile_name",
+    "policy",
+    "artifact_hash",
+    "judge_config_hash",
+    "cache_key",
+    "cached",
+    "review",
+    "routing",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "config_id": { "type": "string", "minLength": 1 },
+    "profile_name": { "type": "string", "minLength": 1 },
+    "model_config": { "type": "object" },
+    "model_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "policy": {
+      "type": "object",
+      "required": ["version", "source", "path", "sha256"],
+      "properties": {
+        "version": { "type": "string" },
+        "source": { "type": "string", "enum": ["explicit", "unit_override", "bundled"] },
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "criteria_source": { "type": "string" },
+    "criteria_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "trial_id": { "type": ["string", "null"] },
+    "run_id": { "type": ["string", "null"] },
+    "artifact_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "judge_config_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "cache_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "cached": { "type": "boolean" },
+    "review": {
+      "type": "object",
+      "required": ["review", "verdict", "p_pass", "criteria", "violations", "uncertain", "probes", "quote_verification"],
+      "properties": {
+        "review": { "type": "string" },
+        "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+        "p_pass": { "type": "number", "minimum": 0, "maximum": 1 },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "status", "evidence"],
+            "properties": {
+              "id": { "type": "string" },
+              "status": { "type": "string", "enum": ["met", "violated", "uncertain"] },
+              "evidence": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "violations": { "type": "array", "items": { "type": "string" } },
+        "uncertain": { "type": "array", "items": { "type": "string" } },
+        "probes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "clause", "strength", "scenario", "observable", "expect", "drives_internals", "facts"],
+            "properties": {
+              "id": { "type": "string" },
+              "criterion_id": { "type": ["string", "null"] },
+              "clause": { "type": "string" },
+              "strength": { "type": "string", "enum": ["must", "may", "inferred"] },
+              "scenario": { "type": "string" },
+              "observable": { "type": "string" },
+              "expect": { "type": "string" },
+              "drives_internals": { "type": "boolean" },
+              "facts": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["key", "meaning", "rule", "value", "quote", "quote_verified", "confidence"],
+                  "properties": {
+                    "key": { "type": "string" },
+                    "meaning": { "type": "string" },
+                    "rule": { "type": "string", "enum": ["required", "any"] },
+                    "value": { "type": ["boolean", "number", "string", "array", "object", "null"] },
+                    "quote": { "type": ["string", "null"] },
+                    "quote_verified": { "type": "boolean" },
+                    "quote_status": { "type": "string" },
+                    "basis": { "type": "string" },
+                    "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "quote_verification": { "type": "object" }
+      }
+    },
+    "routing": {
+      "type": "object",
+      "required": ["criteria", "open_criteria", "probe_required_criteria"],
+      "properties": {
+        "criteria": { "type": "array", "items": { "type": "object" } },
+        "open_criteria": { "type": "array", "items": { "type": "string" } },
+        "probe_required_criteria": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "created_at": { "type": "string" }
+  },
+  "additionalProperties": true
+}
