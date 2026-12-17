@@ -116,6 +116,11 @@ def add_unit_reference(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="harneloop", description="Harneloop harness-unit lifecycle engine")
     subparsers = parser.add_subparsers(dest="command")
+    mcp = subparsers.add_parser(
+        "mcp", help="Serve this unit over MCP stdio for a trusted operator",
+        description="Expose typed tools and unit resources over stdio. Detached trials outlive this client.",
+    )
+    mcp.add_argument("unit", nargs="?", type=Path, default=Path.cwd(), help="Unit path or registered ID (default: current unit directory)")
 
     benchmark = subparsers.add_parser(
         "benchmark", help="Freeze external benchmark conditions and compare artifact-backed results",
@@ -659,10 +664,10 @@ def build_parser() -> argparse.ArgumentParser:
     trial_run_cmd.add_argument("--arm", required=True, choices=TRIAL_ARMS, help="Trial arm (`baseline` or `candidate`)")
     trial_run_cmd.add_argument("--candidate-id", help="Candidate ID (required for `--arm candidate`, forbidden for `baseline`)")
     trial_run_cmd.add_argument("--task", required=True, help="Task description or path to a task file")
-    trial_run_cmd.add_argument("--trials", type=int, default=1, help="Number of trials to run (default: 1)")
+    trial_run_cmd.add_argument("--trials", type=int, default=1, help="Sequential trials; N > 1 saves a resumable queue on usage limits")
     trial_run_cmd.add_argument("--attempt-id", help="Attempt ID to link (default: active/latest attempt if present)")
-    trial_run_cmd.add_argument("--provider", choices=WORKSPACE_PROVIDERS, help="Workspace provider override (local-copy, docker, command)")
-    trial_run_cmd.add_argument("--workspace-source", type=Path, help="Source workspace directory or file")
+    trial_run_cmd.add_argument("--provider", choices=WORKSPACE_PROVIDERS, help="Docker runs target checks and probes in new networkless containers; other providers run them on the host")
+    trial_run_cmd.add_argument("--workspace-source", type=Path, help="Public source only: no links, secrets or evaluation-only files")
     trial_run_cmd.add_argument("--docker-image", help="Docker image override for the `docker` workspace provider")
     trial_run_cmd.add_argument("--docker-workdir", help="Container workdir override for `docker` (default: /workspace)")
     trial_run_cmd.add_argument("--docker-mount-mode", choices=DOCKER_MOUNT_MODES, help="Docker workspace mode (`copy` or `mount`)")
@@ -675,7 +680,7 @@ def build_parser() -> argparse.ArgumentParser:
     trial_run_cmd.add_argument("--judge-policy", type=Path, help="Override judge policy markdown file")
     trial_run_cmd.add_argument("--known-good", type=Path, help="Optional known-good submission path for probe screening")
     trial_run_cmd.add_argument("--judge-spec", type=Path, help="Optional specification file for verbatim quote checking")
-    trial_run_cmd.add_argument("--probe-timeout", type=float, default=DEFAULT_PROBE_TIMEOUT_SECONDS, help="Per-probe process timeout in seconds")
+    trial_run_cmd.add_argument("--probe-timeout", type=float, default=DEFAULT_PROBE_TIMEOUT_SECONDS, help="Per-probe timeout in seconds, including Docker setup")
     trial_run_cmd.add_argument("--no-fail-check", action="store_true", help="Skip the FAIL check (re-derivation + second writer)")
     trial_run_cmd.add_argument("--judge-include-self-report", action="store_true", help="Pass stop claims as an unverified checklist to the judge")
     trial_run_cmd.add_argument("--judge-no-cache", action="store_true", help="Bypass cached judge reviews")
@@ -683,6 +688,15 @@ def build_parser() -> argparse.ArgumentParser:
     trial_status_cmd = trial_subparsers.add_parser("status", help="Inspect one trial or list all trials in a unit")
     add_unit_reference(trial_status_cmd)
     trial_status_cmd.add_argument("trial_id", nargs="?", help="Optional trial ID (e.g., trial-0001)")
+
+    trial_status_cmd.add_argument("--queue", help="Inspect a resumable multi-trial queue by ID")
+    trial_status_cmd.add_argument("--queues", action="store_true", help="List queue IDs and progress without task details")
+    trial_resume_cmd = trial_subparsers.add_parser(
+        "resume", help="Continue a saved queue after resolving a quota or environment block",
+        description="Retry the unfinished slot only. Resume explicitly once the provider is available.",
+    )
+    add_unit_reference(trial_resume_cmd)
+    trial_resume_cmd.add_argument("queue_id", help="Queue ID returned by trial run --trials N")
 
     trial_stop_cmd = trial_subparsers.add_parser(
         "stop",
@@ -782,7 +796,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     probe_run_cmd = probe_subparsers.add_parser("run", help="Write and run probes in isolated processes and score outcomes")
     add_unit_reference(probe_run_cmd)
-    probe_run_cmd.add_argument("--trial", dest="trial_id", help="Trial ID")
+    probe_run_cmd.add_argument("--trial", dest="trial_id", help="Use this trial and its Docker image when present; unattached probes run on the host")
     probe_run_cmd.add_argument("--run-id", help="Run ID")
     probe_run_cmd.add_argument("--writer-profile", help="Sandboxed probe-writer profile (defaults to review's profile)")
     probe_run_cmd.add_argument("--derive-profile", help="FAIL-check re-derivation profile (defaults to review's profile)")
@@ -793,7 +807,7 @@ def build_parser() -> argparse.ArgumentParser:
     probe_run_cmd.add_argument("--known-good", type=Path, help="Optional known-good submission path")
     probe_run_cmd.add_argument("--spec", type=Path, help="Specification file")
     probe_run_cmd.add_argument("--probe-runner", help="Optional probe runner command template using {probe_dir}, {subject_dir}, {probe_id}")
-    probe_run_cmd.add_argument("--probe-timeout", type=float, default=DEFAULT_PROBE_TIMEOUT_SECONDS, help="Per-probe process timeout in seconds")
+    probe_run_cmd.add_argument("--probe-timeout", type=float, default=DEFAULT_PROBE_TIMEOUT_SECONDS, help="Per-probe timeout in seconds, including Docker setup")
     probe_run_cmd.add_argument("--no-fail-check", action="store_true", help="Skip the FAIL check (re-derivation + second writer)")
     probe_run_cmd.add_argument("--no-verdicts", action="store_true", help="Do not record executed_probe verdicts on the run")
     probe_run_cmd.add_argument("--rescore", action="store_true", help="Rescore existing recorded probe lines using current cached spec answers without rerunning probes")
@@ -1068,6 +1082,11 @@ def main(argv: list[str] | None = None) -> int:
 
         if hasattr(args, "unit") and args.command != "units":
             args.unit = resolve_unit_reference(args.unit)
+
+        if args.command == "mcp":
+            from .mcp import serve
+
+            return serve(args.unit)
 
         if args.command == "benchmark":
             if args.benchmark_command == "create":
@@ -1523,6 +1542,7 @@ def main(argv: list[str] | None = None) -> int:
                 report = run_trials(
                     args.unit,
                     trials=args.trials,
+                    persistent=True,
                     profile_name=args.profile,
                     arm=args.arm,
                     task=args.task,
@@ -1549,8 +1569,24 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 print(json.dumps(report, indent=2))
                 return 0
+            if args.trial_command == "resume":
+                from .trial_queue import resume_queue
+
+                print(json.dumps(resume_queue(args.unit, args.queue_id), indent=2))
+                return 0
             if args.trial_command == "status":
-                data = trial_status(args.unit, args.trial_id)
+                if sum(bool(item) for item in (args.queue, args.queues, args.trial_id)) > 1:
+                    raise HarneloopError("Choose one trial ID, --queue or --queues")
+                if args.queues:
+                    from .trial_queue import list_queues
+
+                    data = list_queues(args.unit)
+                elif args.queue:
+                    from .trial_queue import queue_status
+
+                    data = queue_status(args.unit, args.queue)
+                else:
+                    data = trial_status(args.unit, args.trial_id)
                 print(json.dumps(data, indent=2))
                 return 0
             if args.trial_command == "stop":

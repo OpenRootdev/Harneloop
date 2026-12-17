@@ -276,6 +276,7 @@ class WorkspaceHandle:
     temp_root: Path | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     _shell: PersistentShell | None = field(default=None, repr=False, compare=False)
+    image_id: str | None = None
 
     def to_metadata(self) -> dict[str, Any]:
         return {
@@ -288,6 +289,7 @@ class WorkspaceHandle:
             "container_name": self.container_name,
             "container_workdir": self.container_workdir,
             "image": self.image,
+            "image_id": self.image_id,
             "mount_mode": self.mount_mode,
             "temp_root": str(self.temp_root) if self.temp_root else None,
         }
@@ -781,6 +783,11 @@ class DockerProvider(WorkspaceProvider):
             if not container_id:
                 raise HarneloopError("Docker did not return a container ID")
 
+            image_id = self._run_docker(
+                ["inspect", "--format", "{{.Image}}", container_id], timeout=30.0
+            ).stdout.strip()
+            if not image_id.startswith("sha256:"):
+                raise HarneloopError("Docker did not return the original image ID")
             self._run_docker(["exec", container_id, "mkdir", "-p", selected_workdir], timeout=30.0)
 
             if selected_mount == "copy":
@@ -805,6 +812,7 @@ class DockerProvider(WorkspaceProvider):
                 container_name=container_name,
                 container_workdir=selected_workdir,
                 image=selected_image,
+                image_id=image_id,
                 mount_mode=selected_mount,
                 temp_root=temp_root,
             )

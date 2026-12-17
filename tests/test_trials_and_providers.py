@@ -33,7 +33,7 @@ from harneloop.profiles import (
     list_profiles,
     profile_path,
     read_profile,
-    test_profile,
+    test_profile as check_profile,
 )
 from harneloop.providers import (
     CommandProvider,
@@ -175,7 +175,7 @@ class ProfileLifecycleTests(TrialTestCase):
                 isolation=mode,
                 command=[sys.executable, str(script)],
             )
-            result = test_profile(self.unit, f"mode-{mode}")
+            result = check_profile(self.unit, f"mode-{mode}")
             self.assertFalse(result["ok"])
             self.assertEqual(result["status"], "not_implemented")
             self.assertIn(mode, result["detail"])

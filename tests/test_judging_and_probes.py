@@ -792,6 +792,58 @@ class ProbeExecutionFailCheckAndSpecQuestionsTests(JudgingLifecycleCase):
         )
         return Path(review_rec["review_path"])
 
+    def test_trial_image_is_used_by_smoke_subjects_and_both_second_writer_runs(self) -> None:
+        from harneloop.yamlio import write_yaml
+
+        clause = "The handler must return every acknowledged item in strictly increasing sequence order"
+        proposals = [{
+            "id": "p", "criterion_id": "order", "clause": clause, "strength": "must",
+            "scenario": "Process two items.", "observable": "Order", "expect": "Increasing",
+            "drives_internals": False,
+            "facts": [{"key": "ordered", "meaning": "Strictly increasing.", "rule": "required",
+                       "value": True, "quote": clause, "basis": "Direct requirement.", "confidence": 0.95}],
+        }]
+        review = self._setup_review_for_probes(proposals)
+        script = _write_script(self.root / "writer.py", """
+            import json, os, pathlib
+            if os.environ["HARNELOOP_ROLE"] == "probe_writer":
+                pathlib.Path("probes.py").write_text("# fake", encoding="utf-8")
+            else:
+                result = {"facts": [{"key": "ordered", "determined": True, "value": True}]}
+                pathlib.Path(os.environ["HARNELOOP_OUTPUT_PATH"]).write_text(json.dumps(result), encoding="utf-8")
+        """)
+        self.register_command_profile("fake-writer", script)
+        trial_id = "trial-0001"
+        tdir = self.unit / "trials" / trial_id
+        tdir.mkdir(parents=True)
+        write_yaml(tdir / "trial.yaml", {
+            "id": trial_id, "provider": "docker", "status": "finished",
+            "workspace": {"image": "local:old", "image_id": "sha256:example", "snapshot_id": "base"},
+        })
+        images = []
+
+        def check(argv, *, cwd, docker_image, **kwargs):
+            images.append(docker_image)
+            self.assertEqual(argv[0], "python3")
+            correct = "MODE = 'submission'" not in (cwd / "service.py").read_text(encoding="utf-8")
+            line = {
+                "id": "p", "status": "pass" if correct else "fail", "observed": {"ordered": correct},
+                "drives_internals": False, "completion": {
+                    "iterations_completed": 1, "iterations_planned": 1, "workload_completed": True,
+                },
+            }
+            return 0, json.dumps(line), "", False, 0.1, None
+
+        with patch("harneloop.probes.run_check_process", side_effect=check):
+            record = run_probes(
+                self.unit, trial_id=trial_id, writer_profile="fake-writer", derive_profile="fake-writer",
+                review_path=review, submission_path=self.submission_dir, known_good_path=self.known_good_dir,
+                spec_path=self.spec_file, record_verdicts=False,
+            )
+        self.assertEqual(record["execution_mode"], "docker")
+        self.assertTrue(record["fail_check"]["confirmations"]["p:ordered"]["confirmed"])
+        self.assertEqual(images, ["sha256:example"] * 9)  # two smoke runs, three subjects, two pairs
+
     def test_each_probe_gets_its_own_process_and_timeout_and_writer_is_sandboxed(self) -> None:
         proposals = [
             {
@@ -2014,6 +2066,7 @@ class CleanStructuredAdapterTests(unittest.TestCase):
                 )
             self.assertIsNone(res_w.parse_error)
             w_spawn = cap_writer[0]
+            self.assertNotIn("SAFE_VAR", w_spawn["env"])
             self.assertEqual(w_spawn["cwd"], sandbox.resolve())
             self.assertEqual(w_spawn["argv"][w_spawn["argv"].index("--tools") + 1], "Read,Write,Edit,Glob,Grep")
             self.assertEqual(w_spawn["argv"][w_spawn["argv"].index("--permission-mode") + 1], "acceptEdits")

@@ -15,7 +15,6 @@ import re
 import shlex
 import shutil
 import stat
-import subprocess
 import sys
 import tempfile
 import time
@@ -24,6 +23,7 @@ from typing import Any, Iterable, Mapping
 
 import yaml
 
+from .check_execution import _run_subprocess, check_mode, run_check_process
 from .errors import HarneloopError
 from .evaluation import CRITERION_KINDS, validate_criterion_id
 from .locking import file_lock, harness_lock_path
@@ -976,117 +976,6 @@ def _mutation_invocation(control: Mapping[str, Any], unit_root: Path) -> tuple[s
     return [str(script_path)], False, script_path
 
 
-def _kill_subprocess_tree(proc: subprocess.Popen[Any]) -> None:
-    if proc.poll() is not None:
-        return
-    if os.name == "nt":
-        try:
-            subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                capture_output=True,
-                timeout=10,
-                check=False,
-            )
-        except OSError:
-            pass
-    else:
-        import signal
-
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=2)
-        except Exception:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                pass
-    try:
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait(timeout=5)
-    except Exception:
-        pass
-
-
-def _run_subprocess(
-    command: str | list[str],
-    *,
-    shell: bool,
-    cwd: Path,
-    env: dict[str, str],
-    timeout: float,
-    stop_request_path: Path | None = None,
-) -> tuple[int | None, str, str, bool, float, str | None]:
-    import threading
-
-    started = time.monotonic()
-    popen_kwargs: dict[str, Any] = {
-        "shell": shell,
-        "cwd": cwd,
-        "env": env,
-        "stdin": subprocess.DEVNULL,
-        "stdout": subprocess.PIPE,
-        "stderr": subprocess.PIPE,
-    }
-    if os.name == "nt":
-        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        popen_kwargs["start_new_session"] = True
-
-    try:
-        proc = subprocess.Popen(command, **popen_kwargs)
-    except OSError as exc:
-        duration = round(time.monotonic() - started, 4)
-        return None, "", "", False, duration, str(exc)
-
-    out_chunks: list[bytes] = []
-    err_chunks: list[bytes] = []
-
-    def _drain(stream: Any, bucket: list[bytes]) -> None:
-        if stream is None:
-            return
-        while True:
-            chunk = stream.read(4096)
-            if not chunk:
-                break
-            bucket.append(chunk)
-
-    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
-    t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
-    t_out.start()
-    t_err.start()
-
-    timed_out = False
-    stopped = False
-    while proc.poll() is None:
-        if stop_request_path is not None and stop_request_path.is_file():
-            stopped = True
-            _kill_subprocess_tree(proc)
-            break
-        if (time.monotonic() - started) >= timeout:
-            timed_out = True
-            _kill_subprocess_tree(proc)
-            break
-        time.sleep(0.05)
-
-    t_out.join(timeout=5.0)
-    t_err.join(timeout=5.0)
-    for stream in (proc.stdout, proc.stderr):
-        try:
-            if stream and not stream.closed:
-                stream.close()
-        except OSError:
-            pass
-    duration = round(time.monotonic() - started, 4)
-    stdout = b"".join(out_chunks).decode("utf-8", errors="replace")
-    stderr = b"".join(err_chunks).decode("utf-8", errors="replace")
-    if stopped:
-        return None, stdout, stderr, False, duration, "operator_stopped"
-    if timed_out:
-        return None, stdout, stderr, True, duration, f"timed out after {timeout}s"
-    return proc.poll(), stdout, stderr, False, duration, None
-
-
 def _run_control(
     unit_root: Path,
     criterion: Mapping[str, Any],
@@ -1097,6 +986,7 @@ def _run_control(
     check_env_base: Mapping[str, str] | None = None,
     expose_unit_env: bool = True,
     stop_request_path: Path | None = None,
+    docker_image: str | None = None,
 ) -> dict[str, Any]:
     kind = str(control["kind"])
     control_sha = _control_digest(unit_root, control, strict=True)
@@ -1215,7 +1105,7 @@ def _run_control(
 
         record["applied"] = True
         check_command = criterion["command"]
-        check_shell = isinstance(check_command, str)
+        record["execution_mode"] = check_mode(docker_image)
         check_timeout = float(criterion.get("timeout_seconds") or DEFAULT_TIMEOUT_SECONDS)
         base_check_env = dict(os.environ if check_env_base is None else check_env_base)
         check_env = {
@@ -1226,9 +1116,9 @@ def _run_control(
             check_env["HARNELOOP_UNIT"] = str(unit_root)
         else:
             check_env.pop("HARNELOOP_UNIT", None)
-        code, stdout, stderr, timed_out, duration, run_error = _run_subprocess(
+        code, stdout, stderr, timed_out, duration, run_error = run_check_process(
             check_command,
-            shell=check_shell,
+            docker_image=docker_image,
             cwd=temp_workspace,
             env=check_env,
             timeout=check_timeout,
@@ -1270,6 +1160,7 @@ def run_control_check(
     check_env_base: Mapping[str, str] | None = None,
     expose_unit_env: bool = True,
     stop_request_path: Path | None = None,
+    docker_image: str | None = None,
 ) -> dict[str, Any]:
     """Run one check command against one normalized control in a fresh temporary copy."""
     unit_root = unit_root.resolve()
@@ -1288,6 +1179,7 @@ def run_control_check(
         prove_workspace=prove_workspace,
         check_env_base=check_env_base,
         expose_unit_env=expose_unit_env,
+        docker_image=docker_image,
         stop_request_path=stop_request_path,
     )
 

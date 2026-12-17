@@ -24,6 +24,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import yaml
 
+from .check_execution import check_mode, workspace_image
 from .criteria import DEFAULT_TIMEOUT_SECONDS, _rmtree_force, run_control_check
 from .errors import HarneloopError
 from .evaluation import CRITERION_KINDS
@@ -201,6 +202,7 @@ def effective_repair_turns(profile: Mapping[str, Any], gate_config: Mapping[str,
 def _sanitize_control_result(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Keep check outputs and status while omitting internal host paths."""
     result: dict[str, Any] = {
+        "execution_mode": raw.get("execution_mode", "host"),
         "check_passed": bool(raw.get("check_passed")),
         "exit_code": raw.get("exit_code"),
         "timed_out": bool(raw.get("timed_out")),
@@ -254,6 +256,7 @@ def evaluate_target_check_plan(
     require_coverage = bool(gate_config.get("require_public_criteria_coverage", True))
     allowed_kinds = set(gate_config.get("criterion_kinds") or CRITERION_KINDS)
 
+    docker_image = workspace_image(workspace.to_metadata(), provider=provider.provider_kind)
     check_env, _ = scrub_gate_check_env(base_env)
     if candidate_dir is not None and candidate_dir.is_dir() and any(candidate_dir.iterdir()):
         check_env["HARNELOOP_CANDIDATE_DIR"] = str(candidate_dir)
@@ -307,6 +310,7 @@ def evaluate_target_check_plan(
                     positive=True,
                     check_env_base=check_env,
                     expose_unit_env=False,
+                    docker_image=docker_image,
                     stop_request_path=stop_request_path,
                 )
                 if sub_raw.get("operator_stopped") or stop_request_path.is_file():
@@ -333,6 +337,7 @@ def evaluate_target_check_plan(
                     positive=False,
                     check_env_base=check_env,
                     expose_unit_env=False,
+                    docker_image=docker_image,
                     stop_request_path=stop_request_path,
                 )
                 if prist_raw.get("operator_stopped") or stop_request_path.is_file():
@@ -384,6 +389,7 @@ def evaluate_target_check_plan(
 
         passed = (interrupted_reason is None) and not failing and not non_discriminating and not uncovered
         report: dict[str, Any] = {
+            "execution_mode": check_mode(docker_image),
             "passed": passed,
             "failing": failing,
             "non_discriminating": non_discriminating,
@@ -427,37 +433,33 @@ def render_gate_feedback(
         "## Gate Report",
     ]
 
-    failing = report.get("failing") or []
-    if failing:
-        lines.extend(["", "### Failing Checks (failed on your submission workspace)", ""])
-        for item in failing:
-            sub = item.get("submission") or {}
-            lines.append(
-                f"- Criterion `{item['criterion']}` — `{item['command_display']}`: {item.get('reason')}"
-            )
-            if sub.get("stderr_excerpt"):
-                lines.append(f"  - stderr: `{sub['stderr_excerpt'][:300].strip()}`")
-            elif sub.get("stdout_excerpt"):
-                lines.append(f"  - stdout: `{sub['stdout_excerpt'][:300].strip()}`")
+    # Rebuild from public IDs and fixed explanations. Operator diagnostics,
+    # raw output, commands and arbitrary reason strings are not a feedback API.
+    public = {item["id"]: item for item in public_criteria_view(public_criteria)}
+    for category, title, explanation in (
+        ("failing", "Failing Checks", "did not pass on your submission"),
+        ("non_discriminating", "Non-Discriminating Checks", "did not reject the pristine snapshot"),
+    ):
+        entries = report.get(category) or []
+        if entries:
+            lines.extend(["", f"### {title}", ""])
+        for entry in entries:
+            cid = entry.get("criterion")
+            label = f"Criterion {cid}" if cid in public else "Unmapped criterion"
+            index = entry.get("check_index")
+            check = f"check {index + 1}" if type(index) is int and index >= 0 else "declared check"
+            lines.append(f"- {label}: {check} {explanation}.")
 
-    non_disc = report.get("non_discriminating") or []
-    if non_disc:
-        lines.extend(["", "### Non-Discriminating Checks (also passed on or failed to reject the pristine snapshot)", ""])
-        for item in non_disc:
-            lines.append(
-                f"- Criterion `{item['criterion']}` — `{item['command_display']}`: {item.get('reason')}"
-            )
-
-    uncovered = report.get("uncovered") or []
+    uncovered = [public[item["id"]] for item in report.get("uncovered") or [] if item.get("id") in public]
     if uncovered:
         lines.extend(["", "### Uncovered Public Criteria (no discriminating target check yet)", ""])
         for item in uncovered:
-            lines.append(f"- `{item['id']}` ({item['kind']}): {item['statement']}")
+            lines.append(f"- {item['id']} ({item['kind']}): {item['statement']}")
 
-    if public_criteria:
+    if public:
         lines.extend(["", "## Public Criteria", ""])
-        for item in public_criteria:
-            lines.append(f"- `{item['id']}` ({item['kind']}): {item['statement']}")
+        for item in public.values():
+            lines.append(f"- {item['id']} ({item['kind']}): {item['statement']}")
 
     lines.extend(
         [
@@ -619,6 +621,7 @@ def run_completion_gate(
             "schema_version": "0.1",
             "trial_id": trial_id,
             "arm": "candidate",
+            "execution_mode": check_mode(workspace_image(workspace.to_metadata(), provider=provider.provider_kind)),
             "candidate_id": candidate_id,
             "config_path": config_path,
             "enabled": True,
@@ -851,6 +854,7 @@ def run_completion_gate(
                     "schema_version": "0.1",
                     "trial_id": trial_id,
                     "arm": "candidate",
+                    "execution_mode": check_mode(workspace_image(workspace.to_metadata(), provider=provider.provider_kind)),
                     "candidate_id": candidate_id,
                     "config_path": config_path,
                     "enabled": True,

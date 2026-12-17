@@ -446,6 +446,42 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 Diese Folge ist beispielhaft, kein fester Ablauf. Werkzeugagenten können zwischen `run start` und `run finish` viele Aktionen ausführen, mehrere Artefakte erfassen, Versuche erstellen oder externe Ergebnisse abwarten.
 
 <a id="safety-and-integrity"></a>
+## Harneloop über MCP mit einem Agenten nutzen
+
+Starte `harneloop mcp` in einer vertrauenswürdigen Einheit oder gib ihren absoluten Pfad als letztes Argument an. Die Verbindung ist nur für den Betreiber, niemals für den Zielagenten. Für Codex:
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+Für Claude Code verwende `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+Beginne mit `brief`. Lies den Kurzbericht, die operative Übersicht und die Bewertungsrichtlinie als Ressourcen. Werkzeugpfade sind relativ zur Einheit. `trial_run` nimmt den Aufgabentext direkt entgegen und liefert eine ID. Frage nach dem Wiederverbinden `trial_status` ab. Beim Schließen des Clients läuft der Versuch weiter; verwende zum Beenden `harneloop trial stop`.
+
+Der Server verarbeitet pro Verbindung jeweils eine Anfrage. Nur Versuche laufen im Hintergrund. Nutze während langer Prüfungen eine zweite Verbindung zur Statusabfrage. Beende unterbrochene Versuche ausdrücklich.
+
+## Eine Serie fortsetzen
+
+Bei `trial run --trials N` mit N größer als eins pausiert die Warteschlange beim Erreichen des Nutzungslimits. Prüfe `trial status UNIT --queue QUEUE_ID`. `resume_at` ist ein Richtwert: das Anbieterintervall oder ersatzweise eine Stunde. Sobald wieder Zugriff besteht, startet `trial resume UNIT QUEUE_ID` nur den offenen Versuch neu. Anmeldeprobleme erfordern einen Eingriff. Abgeschlossene Versuche bleiben erhalten; geänderte Einstellungen erfordern eine neue Serie. Die IDs findest du mit `trial status UNIT --queues`.
+
+## Kontrollen und Diagnose
+
+Nutze bei neuen Artefakten eine knapp falsche, eine vertauschte und eine konstante Lösung als Negativkontrollen sowie ein korrektes Positivbeispiel. `uv run python examples/from-scratch-controls/recipe.py` zeigt `criteria prove` in einer temporären Einheit. Private Bewertungen gehören in `evaluation-only/` außerhalb öffentlicher Eingaben. Das Gate erstellt Rückmeldungen aus öffentlichen Kriterien und Prüfkategorien. Kopiere auch bei der Fehlersuche keine Bewertungen, Musterlösungen oder Diagnoseprotokolle in Aufgaben, Arbeitsbereiche oder Kandidatenanweisungen.
+
+Nutze separate öffentliche Arbeitsbereiche ohne Dateiverknüpfungen. Namen wie `evaluation-only`, `hidden-grader`, `hidden-grades` und `grader-results` werden auch für Ordner oder mit Dateiendung abgelehnt. Umbenannte oder eingefügte private Daten erkennt die Pfadprüfung nicht.
+
 ## Sicherheit und Integrität
 
 - YAML- und JSON-Steuerdateien werden atomar geschrieben.
@@ -454,6 +490,7 @@ Diese Folge ist beispielhaft, kein fester Ablauf. Werkzeugagenten können zwisch
 - Versuchsergebnisse werden aus erfassten Urteilen abgeleitet; in Einheiten mit `criteria.yaml` stützen Urteile berechneter Prüfungen `accept` nur, wenn `harneloop criteria prove` einen aktuellen trennscharfen Nachweis in temporären Kopien erfasst hat, ohne den echten Arbeitsbereich zu berühren.
 - Isolierte Trials (`harneloop trial run`) laufen in temporären Arbeitskopien oder Containern mit bereinigten Umgebungen, ursprünglichen Snapshots, Durchsetzung des Wandzeitbudgets und erforderlichen strukturierten Stopp-Datensätzen, ohne Host-Zugangsdaten offenzulegen oder den Quellordner zu ändern.
 - Kandidateneigene Completion Gates (`agent-facing/gate.yaml` oder `gate.yaml` in Kandidatenmaterial; Referenzbeispiel in `examples/completion-gate/`) laufen nur im `candidate`-Arm, führen nur die vom Ziel selbst deklarierten Prüfbefehle (`criteria[*].checks`) gegen temporäre Kopien des Arbeitsbereichs und des ursprünglichen Snapshots erneut aus, legen niemals `criteria.yaml`-Befehle, Kontrollen oder Nachweise offen und bleiben strikt von der Verdict-Pipeline getrennt.
+- Bei `docker`-Versuchen laufen jede Zielprüfung und jede generierte Probe in einem eigenen Container ohne Netzwerk mit dem ursprünglichen Image, auch bei Smoke- und FAIL-Prüfungen. Gate- und Probenprotokolle enthalten `execution_mode`. Bei `local-copy`, `command` oder ohne Anbieter laufen die Prüfungen auf dem Host. Einheit, Autor und Hostbefehle müssen vertrauenswürdig sein: Ein temporäres Arbeitsverzeichnis und wenige Umgebungsvariablen isolieren das Dateisystem nicht. Proben müssen mit Code null enden und gemessene Fehler in ihrer JSON-Zeile melden.
 - Judge-Bewertungen (`harneloop judge run`) senden nur saubere Pakete (niemals Producer-Transkripte, Reasoning, Selbstauskünfte oder zwischengespeicherte Spezifikationsantworten), verifizieren jede zitierte Spezifikationsklausel wörtlich, leiten Kriterien zu Nebenläufigkeit, Timing, Reihenfolge, Leistung, numerischen Schwellen und externen Daten unabhängig von der Zuversicht an Probes weiter, führen jede Probe von einem in einer Sandbox laufenden Writer in einem eigenen Prozess mit eigenem Timeout aus, verifizieren fehlschlagende Probes durch blinde Neuherleitung und einen frischen zweiten Writer, wenden zwischengespeicherte Spezifikationsantworten nach der Bewertung als Regeln auf jedes Subjekt einschließlich `known_good` an und verlangen eine Near-Miss-Kalibrierung (`harneloop judge calibrate`), bevor ein Judge reine `judged`- oder `visual`-Kriterien entscheiden kann.
 - Kandidaten-Overlays dürfen geschützten Framework-Zustand nicht ändern.
 - Evidenzreferenzen müssen beim Anhängen und bei Promotion existieren.
@@ -496,6 +533,8 @@ Führt die Tests aus dem Repository aus:
 ```bash
 python -m unittest discover -s tests
 ```
+
+Mit `HARNELOOP_REQUIRE_DOCKER=1` schlagen Live-Tests fehl, statt übersprungen zu werden, wenn Docker oder ein lokales Test-Image fehlt. Für pytest ohne dauerhafte Abhängigkeit: `uv run --with pytest python -m pytest`.
 
 Das Projekt nutzt derzeit Python 3.11 oder neuer. Eine künftige Rust-Laufzeit kann nach Produktstabilisierung stärkere geschützte Lebenszyklus-, Paketierungs-, Dateiüberwachungs- oder Desktop-Verteilungsaufgaben übernehmen.
 

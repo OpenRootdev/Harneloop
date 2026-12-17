@@ -54,21 +54,14 @@ def _docker_inspect_returncode(container_id: str) -> int:
     return completed.returncode
 
 
-_DOCKER_OK, _DOCKER_DETAIL = is_docker_available(timeout=10.0)
 _IMAGE_CANDIDATES = ("busybox:latest", "debian:bookworm-slim", "alpine:latest")
 _LOCAL_TEST_IMAGE: str | None = None
-if _DOCKER_OK:
-    for candidate in _IMAGE_CANDIDATES:
-        if docker_image_available(candidate, timeout=5.0):
-            _LOCAL_TEST_IMAGE = candidate
-            break
 
-if not _DOCKER_OK:
-    _LIVE_SKIP_REASON = f"Docker unavailable: {_DOCKER_DETAIL}"
-elif _LOCAL_TEST_IMAGE is None:
-    _LIVE_SKIP_REASON = "No local test image available (busybox:latest, debian:bookworm-slim, alpine:latest)"
-else:
-    _LIVE_SKIP_REASON = "Docker live tests unavailable"
+
+def _require_or_skip(reason: str) -> None:
+    if os.environ.get("HARNELOOP_REQUIRE_DOCKER") == "1":
+        raise AssertionError(f"HARNELOOP_REQUIRE_DOCKER=1: {reason}")
+    raise unittest.SkipTest(reason)
 
 
 class DockerProviderTestCase(unittest.TestCase):
@@ -155,16 +148,30 @@ class DockerAvailabilityOfflineTests(DockerProviderTestCase):
                 provider.create(self.unit, snapshot_id="docker-unavailable")
 
 
-@unittest.skipUnless(_DOCKER_OK and _LOCAL_TEST_IMAGE is not None, _LIVE_SKIP_REASON)
+    def test_opt_in_turns_skipped_live_suite_into_failure(self) -> None:
+        with patch.dict(os.environ, {"HARNELOOP_REQUIRE_DOCKER": "0"}):
+            with self.assertRaises(unittest.SkipTest):
+                _require_or_skip("no image")
+        with patch.dict(os.environ, {"HARNELOOP_REQUIRE_DOCKER": "1"}):
+            with self.assertRaisesRegex(AssertionError, "no image"):
+                _require_or_skip("no image")
+
+
 class LiveDockerProviderTests(DockerProviderTestCase):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
-        available, detail = is_docker_available(timeout=10.0)
+        global _LOCAL_TEST_IMAGE
+        available, detail = is_docker_available(timeout=20.0)
         if not available:
-            raise unittest.SkipTest(f"Docker unavailable: {detail}")
-        if _LOCAL_TEST_IMAGE is None or not docker_image_available(_LOCAL_TEST_IMAGE, timeout=5.0):
-            raise unittest.SkipTest("Selected local Docker test image is no longer available")
+            available, detail = is_docker_available(timeout=20.0)
+        if not available:
+            _require_or_skip(f"Docker unavailable: {detail}")
+        _LOCAL_TEST_IMAGE = next(
+            (image for image in _IMAGE_CANDIDATES if docker_image_available(image, timeout=15.0)), None
+        )
+        if _LOCAL_TEST_IMAGE is None:
+            _require_or_skip(f"No local image available from {_IMAGE_CANDIDATES}")
 
     def create_handle(
         self,
@@ -185,6 +192,49 @@ class LiveDockerProviderTests(DockerProviderTestCase):
         self.addCleanup(provider.cleanup, handle)
         return provider, handle
 
+    def test_disposable_gate_runs_both_controls_in_the_declared_image(self) -> None:
+        from harneloop.criteria import record_pristine_snapshot
+        from harneloop.gate import evaluate_target_check_plan
+
+        original = self.make_workspace("original", {"value.txt": "no\n"})
+        submission = self.make_workspace("submission", {"value.txt": "yes\n"})
+        record_pristine_snapshot(self.unit, original, "pristine")
+        handle = WorkspaceHandle("docker", self.unit, "pristine", "test",
+                                 workspace_path=submission, image=_LOCAL_TEST_IMAGE)
+        report, interrupted = evaluate_target_check_plan(
+            unit_root=self.unit, provider=DockerProvider(image=_LOCAL_TEST_IMAGE), workspace=handle,
+            stop_record={"criteria": [{"id": "match", "claimed_status": "met",
+                                       "checks": ["test -f /.dockerenv && grep -qx yes value.txt"]}]},
+            public_criteria=[{"id": "match", "kind": "computed", "statement": "Match"}],
+            gate_config={}, candidate_dir=None, base_env=None, wall_deadline=None,
+            stop_request_path=self.root / "stop",
+        )
+        self.assertIsNone(interrupted)
+        self.assertTrue(report["passed"], report)
+        self.assertEqual(report["execution_mode"], "docker")
+        self.assertEqual(report["checks"][0]["pristine"]["execution_mode"], "docker")
+        self.assertEqual(report["checks"][0]["submission"]["execution_mode"], "docker")
+
+    def test_disposable_probe_receives_only_copies_and_is_networkless(self) -> None:
+        from harneloop.probes import execute_probe_process
+
+        subject = self.make_workspace("subject", {"value.txt": "yes\n"})
+        runner = self.make_workspace("writer", {
+            "observe sample.sh": (
+                'test -f /.dockerenv && test ! -e /sys/class/net/eth0 || exit 2\n'
+                'test -f "$1/value.txt" && echo changed > "$1/value.txt" || exit 3\n'
+                'echo \'{"id":"one","status":"pass","observed":{"isolated":true}}\'\n'
+            )
+        })
+        result = execute_probe_process(
+            runner, subject, "one", docker_image=_LOCAL_TEST_IMAGE,
+            probe_runner=["sh", "{probe_dir}/observe sample.sh", "{subject_dir}"],
+        )
+        self.assertEqual(result["status"], "pass", result)
+        self.assertEqual(result["execution_mode"], "docker")
+        self.assertTrue(result["observed"]["isolated"])
+        self.assertEqual((subject / "value.txt").read_text(encoding="utf-8"), "yes\n")
+
     def test_copy_create_records_readonly_snapshot_and_leaves_source_untouched(self) -> None:
         source = self.make_workspace(
             "copy-create-source",
@@ -194,6 +244,7 @@ class LiveDockerProviderTests(DockerProviderTestCase):
         provider, handle = self.create_handle(snapshot_id="copy-create", source_path=source, mount_mode="copy")
 
         self.assertEqual(handle.image, _LOCAL_TEST_IMAGE)
+        self.assertTrue(handle.to_metadata()["image_id"].startswith("sha256:"))
         self.assertEqual(handle.mount_mode, "copy")
         self.assertIsNone(handle.workspace_path)
         self.assertIsNotNone(handle.container_id)

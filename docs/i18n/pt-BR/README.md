@@ -446,6 +446,42 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 A sequência é ilustrativa, não uma receita fixa. Agentes com ferramentas podem fazer várias ações entre `run start` e `run finish`, capturar vários artefatos, criar várias tentativas ou aguardar resultados externos.
 
 <a id="safety-and-integrity"></a>
+## Usar o Harneloop a partir de um agente via MCP
+
+Execute `harneloop mcp` em uma unidade confiável ou passe o caminho absoluto como último argumento. Reserve a conexão para o operador, nunca para o alvo. Para o Codex:
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+Para o Claude Code, use `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+Comece com `brief`. Consulte o resumo da unidade, o mapa operacional e a política do juiz nos recursos. Os caminhos são relativos à unidade. `trial_run` aceita o texto literal da tarefa e devolve um ID. Ao reconectar, consulte `trial_status`. Fechar o cliente não interrompe o ensaio; use `harneloop trial stop`.
+
+O servidor processa uma solicitação por vez em cada conexão. Só os ensaios rodam em segundo plano. Durante uma verificação longa, consulte o estado em outra conexão. Encerre explicitamente os ensaios interrompidos.
+
+## Retomar um lote
+
+Com `trial run --trials N` e N maior que um, a fila pausa ao atingir o limite de uso. Consulte `trial status UNIT --queue QUEUE_ID`. O valor de `resume_at` é indicativo: usa o intervalo informado pelo provedor ou uma estimativa de uma hora. Quando o acesso voltar, execute `trial resume UNIT QUEUE_ID` para repetir apenas o ensaio pendente. Bloqueios de login exigem intervenção. Os ensaios concluídos são preservados; mudanças de configuração exigem um novo lote. Liste os identificadores com `trial status UNIT --queues`.
+
+## Controles e diagnóstico
+
+Para um artefato novo, use como controles negativos um resultado quase correto, outro embaralhado e um ajuste constante, além de um controle positivo válido. Execute `uv run python examples/from-scratch-controls/recipe.py` para experimentar `criteria prove` em uma unidade temporária. Guarde notas privadas em `evaluation-only/`, fora das entradas públicas. O portão recria o retorno com base nos critérios públicos e nas categorias de verificação. Mesmo na depuração, não copie notas, gabaritos nem registros de diagnóstico para tarefas, espaços de trabalho ou instruções dos candidatos.
+
+Use um espaço de trabalho público separado, sem links. Os nomes `evaluation-only`, `hidden-grader`, `hidden-grades` e `grader-results` também são recusados em pastas ou com extensão de arquivo. A verificação de caminhos não detecta dados privados renomeados ou colados.
+
 ## Segurança e integridade
 
 - Arquivos de controle YAML e JSON são gravados atomicamente.
@@ -454,6 +490,7 @@ A sequência é ilustrativa, não uma receita fixa. Agentes com ferramentas pode
 - Os resultados das tentativas são derivados dos vereditos registrados; em unidades com `criteria.yaml`, vereditos de verificações calculadas sustentam `accept` somente quando `harneloop criteria prove` registrou uma prova discriminante atual em cópias temporárias sem tocar no workspace real.
 - Ensaios isolados (`harneloop trial run`) executam em cópias temporárias do workspace ou contêineres com ambientes depurados, snapshots imaculados, imposição de orçamento de tempo de execução e registros estruturados obrigatórios de parada, sem expor credenciais do host nem modificar a pasta de origem.
 - Portões de conclusão pertencentes a candidatos (`agent-facing/gate.yaml` ou `gate.yaml` no material do candidato; exemplo de referência em `examples/completion-gate/`) executam somente no braço `candidate`, reexecutam apenas os comandos de verificação declarados pelo próprio alvo (`criteria[*].checks`) contra cópias temporárias do workspace e do snapshot imaculado, nunca expõem comandos, controles ou provas de `criteria.yaml` e permanecem estritamente separados do pipeline de vereditos.
+- Em ensaios com `docker`, cada verificação do alvo e cada sonda gerada usa um novo contêiner sem rede com a imagem original, incluindo os testes preliminares e a confirmação de FAIL. Os registros do portão e das sondas mostram `execution_mode`. Com `local-copy`, `command` ou sem provedor, a execução ocorre no host. Confie apenas em unidades, autores de sondas e comandos locais conhecidos: um diretório temporário e um ambiente mínimo não isolam o sistema de arquivos. A sonda deve terminar com código zero e relatar as falhas medidas na linha JSON.
 - Revisões de juiz (`harneloop judge run`) enviam apenas pacotes limpos (nunca transcrições do produtor, raciocínio, autorrelatos ou respostas de especificação em cache), verificam literalmente cada cláusula de especificação citada, encaminham critérios de concorrência, tempo, ordenação, desempenho, limiares numéricos e dados externos para sondas independentemente da confiança, executam cada sonda em seu próprio processo com seu próprio timeout a partir de um writer em sandbox, verificam sondas falhas por rederivação cega e um segundo writer novo, aplicam respostas de especificação em cache após o julgamento como regras a cada sujeito incluindo `known_good` e exigem calibração em negativos de quase acerto (`harneloop judge calibrate`) antes que um juiz possa decidir critérios puramente `judged` ou `visual`.
 - Overlays de candidatos não podem alterar o estado protegido do framework.
 - Referências de evidências devem existir ao anexar e na promoção.
@@ -496,6 +533,8 @@ Execute a suíte de testes no repositório:
 ```bash
 python -m unittest discover -s tests
 ```
+
+Use `HARNELOOP_REQUIRE_DOCKER=1` para que os testes reais falhem em vez de serem ignorados se faltar o Docker ou uma imagem local de teste. Para usar pytest sem dependência permanente, execute `uv run --with pytest python -m pytest`.
 
 O projeto usa atualmente Python 3.11 ou mais recente. Um runtime Rust futuro poderá assumir responsabilidades mais fortes de ciclo de vida protegido, empacotamento, monitoramento de arquivos ou distribuição desktop após a estabilização do produto.
 

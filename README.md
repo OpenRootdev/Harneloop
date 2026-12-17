@@ -418,6 +418,42 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 
 This sequence is illustrative, not a fixed recipe. Tool-driven agents may perform many actions between `run start` and `run finish`, capture several artifacts, create multiple attempts, or wait for external results.
 
+## Use Harneloop from an agent over MCP
+
+Run `harneloop mcp` inside a trusted unit, or supply its absolute path as the last argument. Give the connection to the operator, never the target. For Codex:
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+For Claude Code, use `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+Start with `brief`. Read the unit brief, operational map and judge policy as resources. Tool paths are unit-relative; `trial_run` takes literal task text and returns an ID. Poll `trial_status` after reconnecting. Closing the client does not stop a trial; use `harneloop trial stop`.
+
+This server handles one request at a time per connection. Only trials run in the background. Use a second connection to poll during a long check. Stop any interrupted trial explicitly.
+
+## Resume a batch
+
+With `trial run --trials N` and N greater than one, a usage limit pauses the queue. Inspect `trial status UNIT --queue QUEUE_ID`. `resume_at` is advisory: the provider interval when available, otherwise a one-hour estimate. Once access returns, use `trial resume UNIT QUEUE_ID`. It retries only the unfinished slot. Login blocks need operator action. Completed trials remain recorded; changed settings require a new batch. Find queue IDs with `trial status UNIT --queues`.
+
+## Controls and diagnosis
+
+For a new artifact, use a near-miss, a shuffled result and a constant fit as negative controls plus a known-good positive. Run `uv run python examples/from-scratch-controls/recipe.py` for a disposable `criteria prove` example. Keep private grades under `evaluation-only/` outside public inputs. The gate reconstructs feedback from public criteria and check categories. Do not copy grades, answer keys or diagnostic logs into task text, workspaces or candidate instructions, even while debugging.
+
+Use dedicated, link-free public workspaces. Files named `evaluation-only`, `hidden-grader`, `hidden-grades` or `grader-results` (also as folder names or with a file extension) are rejected. Path checks cannot detect renamed or pasted private data.
+
 ## Safety And Integrity
 
 - YAML and JSON control files are written atomically.
@@ -426,6 +462,7 @@ This sequence is illustrative, not a fixed recipe. Tool-driven agents may perfor
 - Attempt outcomes are derived from recorded verdicts; in units with `criteria.yaml`, computed check verdicts support `accept` only when `harneloop criteria prove` has recorded a current discriminating proof in temporary copies without touching the real workspace.
 - Isolated trials (`harneloop trial run`) execute in temporary workspace copies or containers with scrubbed environments, pristine snapshots, wall-time budget enforcement, and required structured stop records without exposing host credentials or modifying the source folder.
 - Candidate-owned completion gates (`agent-facing/gate.yaml` or `gate.yaml` in candidate material; reference example in `examples/completion-gate/`) run only on the `candidate` arm, rerun only the target's own declared check commands (`criteria[*].checks`) against temporary copies of the workspace and pristine snapshot, never expose `criteria.yaml` commands, controls, or proofs, and stay strictly separate from the verdict pipeline.
+- For `docker` trials each target check and generated probe uses a fresh networkless container pinned to the original image, including smoke and FAIL checks. Gate and probe records show `execution_mode`. With `local-copy`, `command`, or no provider they run on the host. Trust the unit, writer and host commands: a temporary working directory and a minimal environment are not a filesystem sandbox. A probe must exit zero and report a measured failure in its JSON line.
 - Judge reviews (`harneloop judge run`) send only clean packets (never producer transcripts, reasoning, self-reports, or cached spec answers), verify every quoted spec clause verbatim, route concurrency, timing, ordering, performance, numeric-threshold, and external-data criteria to probes regardless of confidence, run each probe in its own process with its own timeout from a sandboxed writer, verify failing probes via blind re-derivation and a fresh second writer, apply cached spec answers post-judging as rules to every subject including `known_good`, and require near-miss calibration (`harneloop judge calibrate`) before a judge can decide pure `judged` or `visual` criteria.
 - Candidate overlays cannot modify protected framework state.
 - Evidence references must exist when attached and at promotion time.
@@ -465,6 +502,8 @@ Run the test suite from the repository:
 ```bash
 python -m unittest discover -s tests
 ```
+
+Set `HARNELOOP_REQUIRE_DOCKER=1` to fail instead of skipping live tests if Docker or a local test image is missing. For pytest without a permanent dependency run `uv run --with pytest python -m pytest`.
 
 The project currently uses Python 3.11 or newer. A future Rust runtime may own stronger protected lifecycle, packaging, file-watching, or desktop-distribution responsibilities after the product surface stabilizes.
 

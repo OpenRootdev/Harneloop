@@ -43,6 +43,7 @@ from .gate import (
     run_completion_gate,
 )
 from .locking import file_lock, harness_lock_path
+from .paths import is_secret_path
 from .profiles import IMPLEMENTED_ISOLATION_MODES, IMPLEMENTED_TARGET_ADAPTERS, read_profile
 from .providers import ExportedArtifact, WorkspaceHandle, WorkspaceProvider, build_provider
 from .runs import add_artifact, finish_run, read_run, start_run
@@ -179,15 +180,57 @@ def _pid_alive(pid: int | None) -> bool:
         return False
 
 
+def _check_public_input(unit_root: Path, path: Path, *, material_root: Path | None = None) -> None:
+    """Do not stage evaluation records as tasks, workspace roots or candidate input."""
+    resolved = path.resolve()
+    scope = (material_root or unit_root).resolve()
+    if material_root is not None and not resolved.is_relative_to(scope):
+        raise HarneloopError("Target-facing material must stay inside its declared directory")
+    relative = resolved.relative_to(scope) if resolved.is_relative_to(scope) else resolved
+    if material_root is None and resolved.is_relative_to(unit_root):
+        if not relative.parts or relative.parts[0].lower() in {
+            ".evolve", "runtime", "trials", "judges", "candidates", "profiles", "criteria.yaml",
+            "benchmarks", "attempts", "controls", "versions", "provenance",
+        }:
+            raise HarneloopError("Trial inputs cannot use evaluation or control records")
+    if material_root is not None and (path.is_symlink() or material_root.is_symlink()):
+        raise HarneloopError("Do not use linked files as target-facing material")
+    if any(_private_input_name(part) for part in relative.parts):
+        raise HarneloopError("Keep evaluation-only inputs outside target-facing material")
+
+
+def _private_input_name(name: str) -> bool:
+    item = Path(name.casefold())
+    return is_secret_path(item) or item.name == "auth.json" or item.stem.replace("_", "-") in {
+        "evaluation-only", "hidden-grader", "hidden-grades", "grader-results",
+    }
+
+
+def _check_public_workspace(unit_root: Path, source: Path) -> None:
+    """Reject common evaluation exports before copying any part of the tree."""
+    _check_public_input(unit_root, source)
+    if unit_root.resolve().is_relative_to(source.resolve()):
+        raise HarneloopError("A workspace cannot contain the operator unit or its evaluation records")
+    if not source.is_dir():
+        return
+    for child in source.rglob("*"):
+        if _private_input_name(child.name):
+            raise HarneloopError("Keep evaluation-only files outside the target workspace")
+        if child.is_symlink() or getattr(child, "is_junction", lambda: False)():
+            raise HarneloopError("Use a workspace without links to external or evaluation-only files")
+
+
 def _resolve_task_text(unit_root: Path, task_ref: str) -> tuple[str, str]:
     cleaned = task_ref.strip()
     if not cleaned:
         raise HarneloopError("Trial `--task` cannot be empty")
     candidate = Path(cleaned).expanduser()
     if candidate.is_file():
+        _check_public_input(unit_root, candidate)
         return cleaned, candidate.read_text(encoding="utf-8").strip()
     unit_candidate = unit_root / cleaned
     if unit_candidate.is_file():
+        _check_public_input(unit_root, unit_candidate)
         return cleaned, unit_candidate.read_text(encoding="utf-8").strip()
     return cleaned, cleaned
 
@@ -204,6 +247,7 @@ def _collect_target_facing_material(
     if agent_facing_root.is_dir():
         for file_path in sorted(agent_facing_root.rglob("*"), key=lambda p: p.relative_to(agent_facing_root).as_posix()):
             if file_path.is_file() and file_path.suffix.lower() in {".md", ".txt"}:
+                _check_public_input(unit_root, file_path, material_root=agent_facing_root)
                 rel = f"agent-facing/{file_path.relative_to(agent_facing_root).as_posix()}"
                 instructions_by_rel[rel] = file_path.read_text(encoding="utf-8").strip()
 
@@ -217,26 +261,31 @@ def _collect_target_facing_material(
         if blocked:
             raise HarneloopError(f"Candidate `{candidate_id}` modifies protected paths: {', '.join(sorted(blocked))}")
         candidate_bundle = Path(tempfile.mkdtemp(prefix=f"harneloop-cand-{candidate_id}-"))
-        if changes_root.is_dir():
-            for file_path in sorted(changes_root.rglob("*"), key=lambda p: p.relative_to(changes_root).as_posix()):
-                if not file_path.is_file():
-                    continue
-                rel = file_path.relative_to(changes_root).as_posix()
-                # Inject target-facing material (agent-facing/, tools/, prompts/, gate.yaml, or top-level instruction docs)
-                is_target_facing = (
-                    rel.startswith("agent-facing/")
-                    or rel.startswith("tools/")
-                    or rel.startswith("prompts/")
-                    or rel in {"AGENTS.md", "UNIT_AGENT.md", "gate.yaml"}
-                )
-                if not is_target_facing:
-                    continue
-                staged = candidate_bundle / rel
-                staged.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(file_path, staged)
-                injected_files.append({"path": rel, "sha256": hash_file(file_path)})
-                if file_path.suffix.lower() in {".md", ".txt"}:
-                    instructions_by_rel[rel] = file_path.read_text(encoding="utf-8").strip()
+        try:
+            if changes_root.is_dir():
+                for file_path in sorted(changes_root.rglob("*"), key=lambda p: p.relative_to(changes_root).as_posix()):
+                    if not file_path.is_file():
+                        continue
+                    rel = file_path.relative_to(changes_root).as_posix()
+                    # Inject target-facing material (agent-facing/, tools/, prompts/, gate.yaml, or top-level instruction docs)
+                    is_target_facing = (
+                        rel.startswith("agent-facing/")
+                        or rel.startswith("tools/")
+                        or rel.startswith("prompts/")
+                        or rel in {"AGENTS.md", "UNIT_AGENT.md", "gate.yaml"}
+                    )
+                    if not is_target_facing:
+                        continue
+                    _check_public_input(unit_root, file_path, material_root=changes_root)
+                    staged = candidate_bundle / rel
+                    staged.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(file_path, staged)
+                    injected_files.append({"path": rel, "sha256": hash_file(file_path)})
+                    if file_path.suffix.lower() in {".md", ".txt"}:
+                        instructions_by_rel[rel] = file_path.read_text(encoding="utf-8").strip()
+        except BaseException:
+            _rmtree_force(candidate_bundle)
+            raise
 
     sections: list[str] = []
     for rel in sorted(instructions_by_rel):
@@ -476,6 +525,46 @@ def _cleanup_dangling_workspace(trial_data: Mapping[str, Any]) -> None:
             _rmtree_force(temp_candidate)
 
 
+def _validate_trial_request(
+    unit_root: Path, profile_name: str, arm: str, candidate_id: str | None,
+) -> dict[str, Any]:
+    if arm not in TRIAL_ARMS:
+        raise HarneloopError(f"Invalid trial arm `{arm}`. Expected one of: {', '.join(TRIAL_ARMS)}")
+    if arm == "baseline" and candidate_id is not None:
+        raise HarneloopError("Baseline arm trials cannot pass `--candidate-id`")
+    if arm == "candidate" and not candidate_id:
+        raise HarneloopError("Candidate arm trials require `--candidate-id`")
+
+    profile = read_profile(unit_root, profile_name)
+    if profile["isolation"] not in IMPLEMENTED_ISOLATION_MODES:
+        raise HarneloopError(
+            f"Isolation mode `{profile['isolation']}` is not implemented yet; only `clean` isolation is supported."
+        )
+    if profile["adapter"] not in IMPLEMENTED_TARGET_ADAPTERS:
+        raise HarneloopError(
+            f"Target adapter `{profile['adapter']}` is not implemented yet; supported: {', '.join(IMPLEMENTED_TARGET_ADAPTERS)}."
+        )
+    return profile
+
+
+def _allocate_trial_directory(unit_root: Path) -> tuple[str, Path]:
+    with file_lock(harness_lock_path(unit_root, "trials")):
+        trial_id = next_trial_id(unit_root)
+        directory = trials_root(unit_root) / trial_id
+        directory.mkdir(parents=True, exist_ok=False)
+    return trial_id, directory
+
+
+def _save_preparation(unit_root: Path, directory: Path, record: dict[str, Any]) -> dict[str, Any] | None:
+    """Do not overwrite a terminal record if an operator stopped a slow setup."""
+    with file_lock(harness_lock_path(unit_root, f"trial-{directory.name}")):
+        current = read_yaml(directory / "trial.yaml")
+        if current.get("status") in TERMINAL_TRIAL_STATUSES:
+            return current
+        write_yaml(directory / "trial.yaml", record)
+    return None
+
+
 def run_trial(
     unit_root: Path,
     *,
@@ -507,26 +596,14 @@ def run_trial(
     judge_use_cache: bool = True,
     base_env: Mapping[str, str] | None = None,
     source_codex_home: Path | None = None,
+    task_is_text: bool = False,
+    _reserved_trial_id: str | None = None,
+    _on_allocated: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Execute one isolated trial, evaluate computed criteria, and link run/stop/verdicts."""
     unit_root = unit_root.resolve()
     ensure_unit(unit_root)
-    if arm not in TRIAL_ARMS:
-        raise HarneloopError(f"Invalid trial arm `{arm}`. Expected one of: {', '.join(TRIAL_ARMS)}")
-    if arm == "baseline" and candidate_id is not None:
-        raise HarneloopError("Baseline arm trials cannot pass `--candidate-id`")
-    if arm == "candidate" and not candidate_id:
-        raise HarneloopError("Candidate arm trials require `--candidate-id`")
-
-    profile = read_profile(unit_root, profile_name)
-    if profile["isolation"] not in IMPLEMENTED_ISOLATION_MODES:
-        raise HarneloopError(
-            f"Isolation mode `{profile['isolation']}` is not implemented yet; only `clean` isolation is supported."
-        )
-    if profile["adapter"] not in IMPLEMENTED_TARGET_ADAPTERS:
-        raise HarneloopError(
-            f"Target adapter `{profile['adapter']}` is not implemented yet; supported: {', '.join(IMPLEMENTED_TARGET_ADAPTERS)}."
-        )
+    profile = _validate_trial_request(unit_root, profile_name, arm, candidate_id)
 
     candidate_sha: str | None = None
     if candidate_id is not None:
@@ -545,7 +622,12 @@ def run_trial(
         if latest and latest.get("id"):
             resolved_attempt_id = str(latest["id"])
 
-    task_ref, task_text = _resolve_task_text(unit_root, task)
+    if task_is_text:
+        task_ref, task_text = "inline", task.strip()
+        if not task_text:
+            raise HarneloopError("Trial task cannot be empty")
+    else:
+        task_ref, task_text = _resolve_task_text(unit_root, task)
     criteria = read_criteria(unit_root) if has_criteria_file(unit_root) else []
     if criteria:
         public_criteria = public_criteria_view(criteria)
@@ -567,6 +649,9 @@ def run_trial(
         provider_overrides["export_paths"] = list(export_paths)
 
     provider, provider_cfg = build_provider(unit_root, provider_kind, config=provider_overrides)
+    if provider_cfg.get("source_path"):
+        source = Path(provider_cfg["source_path"]).expanduser()
+        _check_public_workspace(unit_root, source if source.is_absolute() else unit_root / source)
     effective_export_paths: list[str] = list(provider_cfg.get("export_paths") or [])
 
     if judge_hook is None and judge_profile is not None:
@@ -589,58 +674,64 @@ def run_trial(
             source_codex_home=source_codex_home,
         )
 
-    # Allocate unique trial ID and create initial record under lock BEFORE launching work.
-    with file_lock(harness_lock_path(unit_root, "trials")):
-        trial_id = next_trial_id(unit_root)
-        tdir = trials_root(unit_root) / trial_id
-        tdir.mkdir(parents=True, exist_ok=False)
-
-    run_dir = start_run(
-        unit_root,
-        task=f"trial:{trial_id}:{arm}:{task_ref}",
-        candidate_id=candidate_id,
-        attempt_id=resolved_attempt_id,
+    trial_id, tdir = (
+        (_reserved_trial_id, trial_path(unit_root, _reserved_trial_id))
+        if _reserved_trial_id is not None else _allocate_trial_directory(unit_root)
     )
-    run_id = run_dir.name
-    created_at = now_iso()
+    # Normal and detached callers enter exactly the same run/stop lifecycle.
+    with file_lock(harness_lock_path(unit_root, f"trial-{trial_id}")):
+        if _reserved_trial_id is not None:
+            reservation = read_yaml(tdir / "trial.yaml")
+            if reservation.get("status") in TERMINAL_TRIAL_STATUSES:
+                return reservation
+            if not reservation.get("launching") or reservation.get("pid") != os.getpid():
+                raise HarneloopError(f"Trial {trial_id} is not reserved by this worker")
+        run_dir = start_run(
+            unit_root,
+            task=f"trial:{trial_id}:{arm}:{task_ref}",
+            candidate_id=candidate_id,
+            attempt_id=resolved_attempt_id,
+        )
+        run_id = run_dir.name
+        created_at = reservation["created_at"] if _reserved_trial_id is not None else now_iso()
 
-    trial_record: dict[str, Any] = {
-        "schema_version": "0.1",
-        "id": trial_id,
-        "status": "running",
-        "pid": os.getpid(),
-        "profile": profile["name"],
-        "adapter": profile["adapter"],
-        "isolation": profile["isolation"],
-        "arm": arm,
-        "candidate_id": candidate_id,
-        "candidate_sha256": candidate_sha,
-        "task_ref": task_ref,
-        "attempt_id": resolved_attempt_id,
-        "run_id": run_id,
-        "provider": provider.provider_kind,
-        "workspace": None,
-        "isolation_fingerprint": None,
-        "injected_files": [],
-        "created_at": created_at,
-        "finished_at": None,
-        "stop_reason": None,
-        "timed_out": False,
-        "usage": {},
-        "timing": {},
-        "exported_artifacts": [],
-        "verdict_summary": {},
-        "completion_gate": _gate_summary_from_payload(
-            enabled=False,
-            ran=False,
-            status="not_applicable" if arm == "baseline" else "pending",
-        ),
-        "hooks": {
-            "completion_gate": "not_applicable" if arm == "baseline" else "pending",
-            "judge_pipeline": "pending" if judge_hook is not None else "not_configured",
-        },
-    }
-    write_yaml(tdir / "trial.yaml", trial_record)
+        trial_record: dict[str, Any] = {
+            "schema_version": "0.1",
+            "id": trial_id,
+            "status": "running",
+            "pid": os.getpid(),
+            "profile": profile["name"],
+            "adapter": profile["adapter"],
+            "isolation": profile["isolation"],
+            "arm": arm,
+            "candidate_id": candidate_id,
+            "candidate_sha256": candidate_sha,
+            "task_ref": task_ref,
+            "attempt_id": resolved_attempt_id,
+            "run_id": run_id,
+            "provider": provider.provider_kind,
+            "workspace": None,
+            "isolation_fingerprint": None,
+            "injected_files": [],
+            "created_at": created_at,
+            "finished_at": None,
+            "stop_reason": None,
+            "timed_out": False,
+            "usage": {},
+            "timing": {},
+            "exported_artifacts": [],
+            "verdict_summary": {},
+            "completion_gate": _gate_summary_from_payload(
+                enabled=False,
+                ran=False,
+                status="not_applicable" if arm == "baseline" else "pending",
+            ),
+            "hooks": {
+                "completion_gate": "not_applicable" if arm == "baseline" else "pending",
+                "judge_pipeline": "pending" if judge_hook is not None else "not_configured",
+            },
+        }
+        write_yaml(tdir / "trial.yaml", trial_record)
 
     handle: WorkspaceHandle | None = None
     candidate_bundle: Path | None = None
@@ -649,6 +740,9 @@ def run_trial(
     exported_dir = tdir / "exported"
 
     try:
+        # Publish only after trial.yaml exists, before workspace or target operations.
+        if _on_allocated is not None:
+            _on_allocated(trial_id)
         # 1. Prepare workspace + pristine snapshot (reusing item 2's snapshot code).
         source_opt = Path(provider_cfg["source_path"]) if provider_cfg.get("source_path") else None
         snapshot_id = f"{trial_id}-pristine"
@@ -658,8 +752,14 @@ def run_trial(
             source_path=source_opt,
             force_snapshot=True,
         )
+        # A custom provider may have generated a workspace instead of
+        # copying the declared public source. Check it before invoking the target.
+        if handle.provider == "command" and handle.workspace_path is not None:
+            _check_public_workspace(unit_root, handle.workspace_path)
         trial_record["workspace"] = handle.to_metadata()
-        write_yaml(tdir / "trial.yaml", trial_record)
+        stopped = _save_preparation(unit_root, tdir, trial_record)
+        if stopped:
+            return stopped
 
         # 2. Assemble target-facing material under the candidate lock (freezing digest + staged files atomically).
         if arm == "candidate" and candidate_id is not None:
@@ -704,7 +804,9 @@ def run_trial(
             container_workdir=handle.container_workdir,
             candidate_dir=candidate_bundle,
         )
-        write_yaml(tdir / "trial.yaml", trial_record)
+        stopped = _save_preparation(unit_root, tdir, trial_record)
+        if stopped:
+            return stopped
 
         # 3. Launch target through clean adapter, keeping a session open for candidate gate repair turns.
         adapter_session = TargetAdapterSession(adapter=str(profile["adapter"]), allow_resume=gate_enabled)
@@ -1179,11 +1281,15 @@ def run_trial(
                 finish_run(unit_root, run_id, status="failed", summary=f"Trial {trial_id} failed: {exc}")
         except HarneloopError:
             pass
-        trial_record["status"] = "failed"
-        trial_record["stop_reason"] = "error"
-        trial_record["error"] = str(exc)
-        trial_record["finished_at"] = now_iso()
-        write_yaml(tdir / "trial.yaml", trial_record)
+        with file_lock(harness_lock_path(unit_root, f"trial-{trial_id}")):
+            current = read_yaml(tdir / "trial.yaml")
+            if current.get("status") in TERMINAL_TRIAL_STATUSES:
+                return current
+            trial_record["status"] = "failed"
+            trial_record["stop_reason"] = "error"
+            trial_record["error"] = str(exc)
+            trial_record["finished_at"] = now_iso()
+            write_yaml(tdir / "trial.yaml", trial_record)
         raise
     finally:
         if adapter_session is not None:
@@ -1194,10 +1300,14 @@ def run_trial(
             _rmtree_force(candidate_bundle)
 
 
-def run_trials(unit_root: Path, *, trials: int = 1, **kwargs: Any) -> dict[str, Any]:
+def run_trials(unit_root: Path, *, trials: int = 1, persistent: bool = False, **kwargs: Any) -> dict[str, Any]:
     """Run `trials` sequential trials with the same configuration."""
     if isinstance(trials, bool) or not isinstance(trials, int) or trials <= 0:
         raise HarneloopError("`--trials` must be a positive integer")
+    if persistent and trials > 1:
+        from .trial_queue import start_queue
+
+        return start_queue(unit_root, trials, kwargs)
     records = [run_trial(unit_root, **kwargs) for _ in range(trials)]
     return {
         "schema_version": "0.1",
@@ -1334,6 +1444,8 @@ def stop_trial(
             }
         _write_json_atomic(tdir / "stop.json", stored_stop)
         _cleanup_dangling_workspace(record)
+        if record.pop("launching", None):
+            (tdir / ".launch.json").unlink(missing_ok=True)
         record["status"] = "stopped"
         record["stop_reason"] = "operator_stop"
         record["finished_at"] = now_iso()

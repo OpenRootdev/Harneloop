@@ -446,6 +446,42 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 此序列仅为示例，而非固定步骤。工具驱动代理可在 `run start` 与 `run finish` 之间执行多种操作、捕获多个产物、创建多个尝试或等待外部结果。
 
 <a id="safety-and-integrity"></a>
+## 通过 MCP 从智能体使用 Harneloop
+
+在可信单元中运行 `harneloop mcp`，或将单元的绝对路径作为最后一个参数。连接只供操作方使用，不要交给目标智能体。Codex 配置如下：
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+Claude Code 使用 `.mcp.json`：
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+先调用 `brief`，再读取单元简报、操作指南和评判策略资源。工具路径相对于单元目录。`trial_run` 接受任务原文并返回试验 ID。重新连接后可用 `trial_status` 查询进度。关闭客户端不会停止试验；要停止试验，请使用 `harneloop trial stop`。
+
+每个连接一次只处理一个请求。只有试验在后台运行。检查耗时较长时，可用第二个连接查询状态。请显式停止中断的试验。
+
+## 恢复批量试验
+
+使用 `trial run --trials N` 且 N 大于 1 时，达到用量上限会暂停队列。通过 `trial status UNIT --queue QUEUE_ID` 查看状态。`resume_at` 仅供参考：优先采用提供方给出的间隔，否则估计为一小时。恢复访问后，运行 `trial resume UNIT QUEUE_ID` 仅重试未完成的试验。登录受阻需要人工处理。已完成的记录会保留；更改配置后须启动新批次。 使用 `trial status UNIT --queues` 查找队列 ID。
+
+## 对照与诊断
+
+对全新产物，可将接近正确但仍有偏差的结果、打乱顺序的结果和常数拟合作为阴性对照，并提供一个正确的阳性对照。运行 `uv run python examples/from-scratch-controls/recipe.py` 可在临时单元中体验 `criteria prove`。请将私有评分保存在公开输入之外的 `evaluation-only/` 目录。门控只根据公开标准和检查类别生成反馈。即使在调试时，也不要将评分、答案或诊断日志复制到任务、工作区或候选指令中。
+
+使用不含链接的专用公开工作区。名称为 `evaluation-only`、`hidden-grader`、`hidden-grades` 或 `grader-results` 的文件和目录会被拒绝，带扩展名的文件也一样。路径检查无法发现被重命名或粘贴进去的私有数据。
+
 ## 安全与完整性
 
 - YAML 和 JSON 控制文件以原子方式写入。
@@ -454,6 +490,7 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 - 尝试结果由已记录的裁定推导；在有 `criteria.yaml` 的单元中，计算型检查裁定对 `accept` 的支持，仅在 `harneloop criteria prove` 已在临时副本中记录当前有效的区分性证明且不接触真实工作区时成立。
 - 隔离试验（`harneloop trial run`）在临时工作区副本或容器中执行，具备净化环境、纯净快照、墙钟时间预算强制和必需的结构化停止记录，不暴露主机凭证，也不修改源目录。
 - 候选拥有的完成门槛（候选材料中的 `agent-facing/gate.yaml` 或 `gate.yaml`；参考示例见 `examples/completion-gate/`）仅在 `candidate` 臂运行，仅针对工作区与纯净快照的临时副本重新运行目标自己声明的检查命令（`criteria[*].checks`），绝不暴露 `criteria.yaml` 的命令、控制项或证明，并与裁定流水线严格分离。
+- 在 `docker` 试验中，目标声明的每项检查和生成的每个探针都会在使用原始镜像、禁用网络的新容器中独立运行，包括冒烟测试和 FAIL 复核。门控与探针记录均包含 `execution_mode`。使用 `local-copy`、`command` 或未指定提供方时，检查在主机上运行。临时工作目录和最小化的环境变量并不能隔离文件系统，因此只应使用可信的单元、探针编写者和主机命令。探针须以零退出码结束，并在 JSON 行中报告测得的失败。
 - 评判器评审（`harneloop judge run`）只发送干净数据包（绝不发送生产者转录、推理、自我报告或缓存的规范答案），逐字验证每个引用的规范条款，将涉及并发、时序、顺序、性能、数值阈值和外部数据的标准无论置信度如何都路由到探针，从沙盒编写器为每个探针在独立进程和独立超时中执行，通过盲重推导和新的第二编写器验证失败探针，将缓存的规范答案作为评判后规则应用于包括 `known_good` 在内的每个对象，并要求完成近似失败校准（`harneloop judge calibrate`）后，评判器才能决定纯 `judged` 或 `visual` 标准。
 - 候选覆盖层不能修改受保护框架状态。
 - 证据引用在附加与提升时必须存在。
@@ -496,6 +533,8 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 ```bash
 python -m unittest discover -s tests
 ```
+
+设置 `HARNELOOP_REQUIRE_DOCKER=1` 后，缺少 Docker 或本地测试镜像时，实机测试会失败而不会跳过。可运行 `uv run --with pytest python -m pytest` 使用 pytest，无需添加永久依赖。
 
 项目当前使用 Python 3.11 或更新版本。产品接口稳定后，未来 Rust 运行时可能承担更强的受保护生命周期、打包、文件监视或桌面分发职责。
 

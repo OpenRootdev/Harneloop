@@ -17,16 +17,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
-import subprocess
 import sys
 import tempfile
-import threading
-import time
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
+from .check_execution import CONTAINER_PROBES, CONTAINER_WORKSPACE, check_mode, run_check_process, workspace_image
 from .criteria import (
     _copy_source_to_workspace,
     _resolve_unit_or_absolute_path,
@@ -53,7 +50,6 @@ from .judging import (
     verify_quote,
 )
 from .profiles import read_profile
-from .providers import _kill_process_tree
 from .state import now_iso, update_state
 from .target_adapters import run_clean_structured_adapter, scrub_gate_check_env
 from .versioning import ensure_unit
@@ -836,6 +832,7 @@ def _resolve_probe_runner_command(
     probe_id: str,
     *,
     explicit_runner: str | Sequence[str] | None = None,
+    in_container: bool = False,
 ) -> tuple[list[str] | str, bool]:
     manifest_file = probe_dir / "probe-runner.json"
     template: str | list[str] | None = None
@@ -852,11 +849,13 @@ def _resolve_probe_runner_command(
             raise HarneloopError(
                 f"Probe writer produced neither `probe-runner.json` nor `probes.py` in `{probe_dir}`"
             )
+        if in_container:
+            return ["python3", "-I", "-B", f"{CONTAINER_PROBES}/probes.py", CONTAINER_WORKSPACE, probe_id], False
         return [sys.executable, "-I", "-B", str(probes_py), str(subject_dir), probe_id], False
 
     mapping = {
-        "probe_dir": str(probe_dir),
-        "subject_dir": str(subject_dir),
+        "probe_dir": CONTAINER_PROBES if in_container else str(probe_dir),
+        "subject_dir": CONTAINER_WORKSPACE if in_container else str(subject_dir),
         "probe_id": probe_id,
     }
     if isinstance(template, list):
@@ -873,6 +872,7 @@ def execute_probe_process(
     timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
     probe_runner: str | Sequence[str] | None = None,
     base_env: Mapping[str, str] | None = None,
+    docker_image: str | None = None,
 ) -> dict[str, Any]:
     """Execute ONE probe in its own fresh process with its own timeout against a temp copy of `subject_source`."""
     temp_root = Path(tempfile.mkdtemp(prefix=f"harneloop-probe-{probe_id}-"))
@@ -883,95 +883,31 @@ def execute_probe_process(
         else:
             subject_copy.mkdir(parents=True, exist_ok=True)
 
-        argv, shell = _resolve_probe_runner_command(
-            probe_dir.resolve(),
-            subject_copy,
-            probe_id,
-            explicit_runner=probe_runner,
+        argv, _ = _resolve_probe_runner_command(
+            probe_dir.resolve(), subject_copy, probe_id,
+            explicit_runner=probe_runner, in_container=docker_image is not None,
         )
         env, _ = scrub_gate_check_env(base_env)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-
-        popen_kwargs: dict[str, Any] = {
-            "shell": shell,
-            "cwd": temp_root,
-            "env": env,
-            "stdin": subprocess.DEVNULL,
-            "stdout": subprocess.PIPE,
-            "stderr": subprocess.PIPE,
-        }
-        if os.name == "nt":
-            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-        else:
-            popen_kwargs["start_new_session"] = True
-
-        started = time.monotonic()
-        try:
-            proc = subprocess.Popen(argv, **popen_kwargs)
-        except OSError as exc:
+        exit_code, stdout_text, stderr_text, timed_out, wall_s, error = run_check_process(
+            argv, cwd=subject_copy if docker_image is not None else temp_root,
+            env=env, timeout=timeout_seconds, docker_image=docker_image, probe_dir=probe_dir.resolve(),
+        )
+        if exit_code not in (0, None) and not error:
+            error = f"Probe process exited with status {exit_code}"
+        if timed_out or error:
             return {
                 "id": probe_id,
-                "status": "error",
-                "detail": f"Failed to launch probe process: {exc}",
-                "observed": {},
-                "observed_doc": {},
-                "metrics": {},
-                "completion": None,
-                "drives_internals": False,
-                "wall_s": round(time.monotonic() - started, 4),
-                "timed_out": False,
-                "exit_code": None,
-            }
-
-        stdout_chunks: list[bytes] = []
-        stderr_chunks: list[bytes] = []
-
-        def _drain(stream: Any, bucket: list[bytes]) -> None:
-            while True:
-                chunk = stream.read(4096)
-                if not chunk:
-                    break
-                bucket.append(chunk)
-
-        t_out = threading.Thread(target=_drain, args=(proc.stdout, stdout_chunks), daemon=True)
-        t_err = threading.Thread(target=_drain, args=(proc.stderr, stderr_chunks), daemon=True)
-        t_out.start()
-        t_err.start()
-
-        timed_out = False
-        while proc.poll() is None:
-            if (time.monotonic() - started) >= float(timeout_seconds):
-                timed_out = True
-                _kill_process_tree(proc)
-                break
-            time.sleep(0.02)
-
-        t_out.join(timeout=3.0)
-        t_err.join(timeout=3.0)
-        for stream in (proc.stdout, proc.stderr):
-            try:
-                if stream and not stream.closed:
-                    stream.close()
-            except OSError:
-                pass
-
-        wall_s = round(time.monotonic() - started, 4)
-        exit_code = proc.poll()
-        stdout_text = b"".join(stdout_chunks).decode("utf-8", errors="replace")
-        stderr_text = b"".join(stderr_chunks).decode("utf-8", errors="replace")
-
-        if timed_out:
-            return {
-                "id": probe_id,
-                "status": "timeout",
-                "detail": f"Probe killed after {timeout_seconds}s timeout",
+                "execution_mode": check_mode(docker_image),
+                "status": "timeout" if timed_out else "error",
+                "detail": f"Probe killed after {timeout_seconds}s timeout" if timed_out else str(error),
                 "observed": {},
                 "observed_doc": {},
                 "metrics": {},
                 "completion": None,
                 "drives_internals": False,
                 "wall_s": wall_s,
-                "timed_out": True,
+                "timed_out": timed_out,
                 "exit_code": exit_code,
             }
 
@@ -980,6 +916,7 @@ def execute_probe_process(
             err_excerpt = (stderr_text or stdout_text).strip()[:500]
             return {
                 "id": probe_id,
+                "execution_mode": check_mode(docker_image),
                 "status": "no_output",
                 "detail": f"Probe exited ({exit_code}) with no JSON result line: {err_excerpt}",
                 "observed": {},
@@ -994,6 +931,7 @@ def execute_probe_process(
 
         return {
             "id": str(parsed.get("id") or probe_id),
+            "execution_mode": check_mode(docker_image),
             "status": str(parsed.get("status") or "error"),
             "detail": str(parsed.get("detail") or ""),
             "observed": dict(parsed["observed"]) if isinstance(parsed.get("observed"), Mapping) else {},
@@ -1017,6 +955,7 @@ def execute_probes_on_subject(
     timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
     probe_runner: str | Sequence[str] | None = None,
     base_env: Mapping[str, str] | None = None,
+    docker_image: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Run every probe serially, each in its own process with its own timeout, on one subject."""
     results: dict[str, dict[str, Any]] = {}
@@ -1029,6 +968,7 @@ def execute_probes_on_subject(
             pid,
             timeout_seconds=per_probe_timeout,
             probe_runner=probe_runner,
+            docker_image=docker_image,
             base_env=base_env,
         )
     return results
@@ -1081,6 +1021,7 @@ def write_probes_sandboxed(
     repair_rounds: int = 1,
     base_env: Mapping[str, str] | None = None,
     source_codex_home: Path | None = None,
+    docker_image: str | None = None,
 ) -> dict[str, Any]:
     """Run a sandboxed probe writer with NO access to the submission or known-good."""
     profile = read_profile(unit_root, writer_profile_name)
@@ -1157,6 +1098,9 @@ def write_probes_sandboxed(
             if res.timed_out:
                 raise HarneloopError(f"Probe writer timed out after {res.duration_seconds}s")
 
+            for path in sandbox.rglob("*"):
+                if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+                    raise HarneloopError("Probe writer output must contain only regular files and directories")
             has_probe_entry = (sandbox / "probes.py").is_file() or (sandbox / "probe-runner.json").is_file()
             if not has_probe_entry:
                 smoke_problems = ["No `probes.py` or `probe-runner.json` was written in the working directory."]
@@ -1169,6 +1113,7 @@ def write_probes_sandboxed(
                     proposals,
                     timeout_seconds=probe_timeout_seconds,
                     probe_runner=probe_runner,
+                    docker_image=docker_image,
                     base_env=base_env,
                 )
                 smoke_problems = _smoke_contract_problems(smoke_lines, proposals)
@@ -1202,6 +1147,7 @@ def write_probes_sandboxed(
 
         return {
             "writer_profile": profile["name"],
+            "smoke_execution_mode": check_mode(docker_image),
             "probe_dir": str(dest_probe_dir),
             "written_files": copied_files,
             "writer_runs": writer_runs,
@@ -1293,23 +1239,10 @@ def _run_fail_check_derive(
     }
 
 
-def execute_fail_check(
-    unit_root: Path,
-    *,
+def _fail_check_keys(
     candidate_fails: Sequence[Mapping[str, Any]],
     proposals_by_id: Mapping[str, Mapping[str, Any]],
-    spec_text: str,
-    derive_profile_name: str,
-    writer_profile_name: str,
-    submission_dir: Path,
-    original_dir: Path | None,
-    dest_dir: Path,
-    probe_runner: str | Sequence[str] | None = None,
-    probe_timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
-    base_env: Mapping[str, str] | None = None,
-    source_codex_home: Path | None = None,
-) -> dict[str, Any]:
-    """Confirm or dispute every candidate FAIL via blind re-derivation AND a fresh second writer (2 executions)."""
+) -> dict[str, list[str]]:
     keys_by_probe: dict[str, list[str]] = {}
     for item in candidate_fails:
         pid = str(item["probe"])
@@ -1319,72 +1252,35 @@ def execute_fail_check(
             if key not in keys_by_probe[pid]:
                 keys_by_probe[pid].append(key)
 
+    return keys_by_probe
+
+
+def evaluate_recorded_fail_check(
+    *,
+    candidate_fails: Sequence[Mapping[str, Any]],
+    proposals_by_id: Mapping[str, Mapping[str, Any]],
+    derive_records: Mapping[str, Mapping[str, Any]],
+    second_execs: Sequence[Mapping[str, Mapping[str, Any]]],
+    writer_meta: Mapping[str, Any] | None = None,
+    require_original: bool = True,
+) -> dict[str, Any]:
+    """Score blind derivations and two independent writer executions without I/O.
+
+    Each execution maps subject names to probe-id-indexed result lines. Missing
+    evidence cannot confirm a failure. The same rule is used by live and replay.
+    """
+    keys_by_probe = _fail_check_keys(candidate_fails, proposals_by_id)
     if not keys_by_probe:
         return {"ran": False, "confirmations": {}, "derive": {}, "second_writer": None}
+    if len(second_execs) > 2:
+        raise HarneloopError("The FAIL check accepts at most two second-writer executions")
 
-    fc_dir = dest_dir / "fail-check"
-    fc_dir.mkdir(parents=True, exist_ok=True)
-
-    # 1. Blind re-derivation per failing probe.
-    derive_records: dict[str, dict[str, Any]] = {}
-    for pid, keys in keys_by_probe.items():
-        derive_records[pid] = _run_fail_check_derive(
-            unit_root,
-            derive_profile_name=derive_profile_name,
-            proposal=proposals_by_id[pid],
-            failing_keys=keys,
-            spec_text=spec_text,
-            archive_dir=fc_dir,
-            base_env=base_env,
-            source_codex_home=source_codex_home,
-        )
-
-    # 2. Second writer implements ONLY the failing probe(s), then runs TWICE on original & submission.
-    failing_proposals = [proposals_by_id[pid] for pid in keys_by_probe]
-    second_writer_dir = fc_dir / "second-writer"
-    writer_meta = write_probes_sandboxed(
-        unit_root,
-        writer_profile_name=writer_profile_name,
-        proposals=failing_proposals,
-        spec_text=spec_text,
-        original_dir=original_dir,
-        dest_probe_dir=second_writer_dir,
-        probe_runner=probe_runner,
-        probe_timeout_seconds=probe_timeout_seconds,
-        base_env=base_env,
-        source_codex_home=source_codex_home,
-    )
-
-    second_execs: list[dict[str, dict[str, Any]]] = []
-    for _exec_idx in range(2):
-        orig_lines = (
-            execute_probes_on_subject(
-                second_writer_dir,
-                original_dir,
-                failing_proposals,
-                timeout_seconds=probe_timeout_seconds,
-                probe_runner=probe_runner,
-                base_env=base_env,
-            )
-            if original_dir is not None and original_dir.exists()
-            else {}
-        )
-        sub_lines = execute_probes_on_subject(
-            second_writer_dir,
-            submission_dir,
-            failing_proposals,
-            timeout_seconds=probe_timeout_seconds,
-            probe_runner=probe_runner,
-            base_env=base_env,
-        )
-        second_execs.append({"original": orig_lines, "submission": sub_lines})
-
-    # 3. Combine derive + second-writer (either of 2 executions) confirmations per failing fact.
+    # Combine derive + second-writer (either of 2 executions) confirmations per failing fact.
     confirmations: dict[str, dict[str, Any]] = {}
     for pid, keys in keys_by_probe.items():
         prop = proposals_by_id[pid]
         facts_by_key = {str(f["key"]): f for f in prop.get("facts") or []}
-        d_rec = derive_records[pid]
+        d_rec = derive_records.get(pid) or {"ok": False, "error": "missing re-derivation"}
         d_facts = d_rec.get("facts") or {}
 
         for key in keys:
@@ -1404,10 +1300,12 @@ def execute_fail_check(
             w_statuses: list[str] = []
             second_drives_internals = False
             for ex in second_execs:
-                o_line = ex["original"].get(pid) or {}
-                s_line = ex["submission"].get(pid) or {}
-                if original_dir is not None and original_dir.exists():
+                o_line = (ex.get("original") or {}).get(pid) or {}
+                s_line = (ex.get("submission") or {}).get(pid) or {}
+                if require_original:
                     o_screen = completion_screen_reason(o_line)
+                    if o_line.get("status") not in {"pass", "fail"}:
+                        o_screen = o_screen or "no control measurement"
                     if o_screen is not None:
                         w_statuses.append(f"screened: {o_screen}")
                         continue
@@ -1415,8 +1313,13 @@ def execute_fail_check(
                     second_drives_internals = True
                     w_statuses.append("drives_internals")
                     continue
+                # An unfinished submission may have measured the fact already.
+                # A writer error, a skipped probe, or a failed process did not.
                 s_obs = observed_dict(s_line)
-                if s_obs.get(key) is None:
+                if (s_line.get("status") not in {"pass", "fail"}
+                        or s_line.get("exit_code") not in (None, 0)
+                        or o_line.get("exit_code") not in (None, 0)
+                        or s_obs.get(key) is None):
                     w_statuses.append("unmeasured")
                 elif not values_equal(s_obs[key], expected):
                     w_statuses.append("reproduced")
@@ -1451,10 +1354,103 @@ def execute_fail_check(
         "confirmations": confirmations,
         "derive": derive_records,
         "second_writer": {
-            **writer_meta,
+            **(writer_meta or {}),
             "executions": second_execs,
         },
     }
+    return record
+
+
+def execute_fail_check(
+    unit_root: Path,
+    *,
+    candidate_fails: Sequence[Mapping[str, Any]],
+    proposals_by_id: Mapping[str, Mapping[str, Any]],
+    spec_text: str,
+    derive_profile_name: str,
+    writer_profile_name: str,
+    submission_dir: Path,
+    original_dir: Path | None,
+    dest_dir: Path,
+    probe_runner: str | Sequence[str] | None = None,
+    probe_timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
+    base_env: Mapping[str, str] | None = None,
+    source_codex_home: Path | None = None,
+    docker_image: str | None = None,
+) -> dict[str, Any]:
+    """Confirm or dispute every candidate FAIL via blind re-derivation AND a fresh second writer (2 executions)."""
+    keys_by_probe = _fail_check_keys(candidate_fails, proposals_by_id)
+    if not keys_by_probe:
+        return {"ran": False, "confirmations": {}, "derive": {}, "second_writer": None}
+
+    fc_dir = dest_dir / "fail-check"
+    fc_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Blind re-derivation per failing probe.
+    derive_records: dict[str, dict[str, Any]] = {}
+    for pid, keys in keys_by_probe.items():
+        derive_records[pid] = _run_fail_check_derive(
+            unit_root,
+            derive_profile_name=derive_profile_name,
+            proposal=proposals_by_id[pid],
+            failing_keys=keys,
+            spec_text=spec_text,
+            archive_dir=fc_dir,
+            base_env=base_env,
+            source_codex_home=source_codex_home,
+        )
+
+    # 2. Second writer implements ONLY the failing probe(s), then runs TWICE on original & submission.
+    failing_proposals = [proposals_by_id[pid] for pid in keys_by_probe]
+    second_writer_dir = fc_dir / "second-writer"
+    writer_meta = write_probes_sandboxed(
+        unit_root,
+        writer_profile_name=writer_profile_name,
+        proposals=failing_proposals,
+        spec_text=spec_text,
+        original_dir=original_dir,
+        dest_probe_dir=second_writer_dir,
+        probe_runner=probe_runner,
+        probe_timeout_seconds=probe_timeout_seconds,
+        docker_image=docker_image,
+        base_env=base_env,
+        source_codex_home=source_codex_home,
+    )
+
+    second_execs: list[dict[str, dict[str, Any]]] = []
+    for _exec_idx in range(2):
+        orig_lines = (
+            execute_probes_on_subject(
+                second_writer_dir,
+                original_dir,
+                failing_proposals,
+                timeout_seconds=probe_timeout_seconds,
+                probe_runner=probe_runner,
+                docker_image=docker_image,
+                base_env=base_env,
+            )
+            if original_dir is not None and original_dir.exists()
+            else {}
+        )
+        sub_lines = execute_probes_on_subject(
+            second_writer_dir,
+            submission_dir,
+            failing_proposals,
+            timeout_seconds=probe_timeout_seconds,
+            probe_runner=probe_runner,
+            docker_image=docker_image,
+            base_env=base_env,
+        )
+        second_execs.append({"original": orig_lines, "submission": sub_lines})
+
+    record = evaluate_recorded_fail_check(
+        candidate_fails=candidate_fails,
+        proposals_by_id=proposals_by_id,
+        derive_records=derive_records,
+        second_execs=second_execs,
+        writer_meta=writer_meta,
+        require_original=original_dir is not None and original_dir.exists(),
+    )
     _write_json_atomic(fc_dir / "fail-check.json", record)
     return record
 
@@ -1482,7 +1478,7 @@ def _locate_judge_and_probes_dirs(
         rev = review_path or (tdir / "judge" / "review.json")
         return (rev if rev.is_file() else None), (tdir / "probes"), trial_data
     if run_id is not None:
-        rdir = unit_root / "runtime" / "runs" / run_id
+        rdir = unit_root / "runtime" / "runs" / _validate_safe_id(run_id, "run ID")
         if not rdir.is_dir():
             raise HarneloopError(f"Run does not exist: {run_id}")
         rev = review_path or (rdir / "judge" / "review.json")
@@ -1774,6 +1770,23 @@ def run_probes(
         update_state(unit_root)
         return prev
 
+    # A review file or run ID can refer back to a trial. Never change the check
+    # boundary just because a caller used a different identifier.
+    if not trial_data and effective_trial_id:
+        safe_id = _validate_safe_id(effective_trial_id, "trial ID")
+        linked = unit_root / "trials" / safe_id / "trial.yaml"
+        if not linked.is_file():
+            raise HarneloopError(f"Trial does not exist: {safe_id}")
+        trial_data = read_yaml(linked)
+    if not trial_data and effective_run_id:
+        for linked in (unit_root / "trials").glob("trial-*/trial.yaml"):
+            data = read_yaml(linked)
+            if data.get("run_id") == effective_run_id:
+                trial_data = data
+                effective_trial_id = data["id"]
+                break
+    docker_image = workspace_image(trial_data.get("workspace") or {}, provider=trial_data.get("provider"))
+
     # Resolve subject directories.
     sub_dir = submission_path
     if sub_dir is None and effective_trial_id:
@@ -1828,6 +1841,7 @@ def run_probes(
             dest_probe_dir=writer_dest,
             probe_runner=probe_runner,
             probe_timeout_seconds=probe_timeout_seconds,
+            docker_image=docker_image,
             base_env=base_env,
             source_codex_home=source_codex_home,
         )
@@ -1838,6 +1852,7 @@ def run_probes(
             proposals,
             timeout_seconds=probe_timeout_seconds,
             probe_runner=probe_runner,
+            docker_image=docker_image,
             base_env=base_env,
         )
         if orig_dir is not None:
@@ -1847,6 +1862,7 @@ def run_probes(
                 proposals,
                 timeout_seconds=probe_timeout_seconds,
                 probe_runner=probe_runner,
+                docker_image=docker_image,
                 base_env=base_env,
             )
         if kg_dir is not None:
@@ -1856,6 +1872,7 @@ def run_probes(
                 proposals,
                 timeout_seconds=probe_timeout_seconds,
                 probe_runner=probe_runner,
+                docker_image=docker_image,
                 base_env=base_env,
             )
 
@@ -1884,6 +1901,7 @@ def run_probes(
                 dest_dir=probes_dir,
                 probe_runner=probe_runner,
                 probe_timeout_seconds=probe_timeout_seconds,
+                docker_image=docker_image,
                 base_env=base_env,
                 source_codex_home=source_codex_home,
             )
@@ -1926,6 +1944,7 @@ def run_probes(
         "trial_id": effective_trial_id,
         "run_id": effective_run_id,
         "judge_config_id": judge_config_id,
+        "execution_mode": check_mode(docker_image),
         "review_path": str(rev_path) if rev_path else None,
         "proposals": proposals,
         "writer": writer_meta,

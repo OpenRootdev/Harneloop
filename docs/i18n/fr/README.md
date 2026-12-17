@@ -446,6 +446,42 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 Cette séquence est illustrative, pas une recette fixe. Les agents outillés peuvent effectuer de nombreuses actions entre `run start` et `run finish`, capturer plusieurs artefacts, créer plusieurs tentatives ou attendre des résultats externes.
 
 <a id="safety-and-integrity"></a>
+## Utiliser Harneloop depuis un agent avec MCP
+
+Lancez `harneloop mcp` dans une unité de confiance ou indiquez son chemin absolu en dernier argument. Réservez la connexion à l’opérateur, jamais à la cible. Pour Codex :
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+Pour Claude Code, utilisez `.mcp.json` :
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+Commencez par `brief`. Consultez les ressources : résumé de l’unité, carte opérationnelle et politique du juge. Les chemins sont relatifs à l’unité. `trial_run` reçoit le texte de la tâche et renvoie un identifiant. Après reconnexion, interrogez `trial_status`. Fermer le client n’arrête pas l’essai ; utilisez `harneloop trial stop`.
+
+Le serveur traite une requête à la fois par connexion. Seuls les essais s’exécutent en arrière-plan. Pendant une longue vérification, consultez leur état via une seconde connexion. Arrêtez explicitement les essais interrompus.
+
+## Reprendre un lot
+
+Avec `trial run --trials N` et N supérieur à un, la file est suspendue lorsque le quota est atteint. Consultez `trial status UNIT --queue QUEUE_ID`. `resume_at` est indicatif : délai du fournisseur ou, à défaut, estimation d’une heure. Quand l’accès est rétabli, `trial resume UNIT QUEUE_ID` reprend uniquement l’essai inachevé. Les blocages de connexion nécessitent une intervention. Les essais terminés sont conservés ; un changement des réglages exige un nouveau lot. Retrouvez les identifiants avec `trial status UNIT --queues`.
+
+## Contrôles et diagnostic
+
+Pour un nouvel artefact, utilisez trois témoins négatifs (résultat presque correct, valeurs permutées et ajustement constant) et un témoin positif valide. Lancez `uv run python examples/from-scratch-controls/recipe.py` pour essayer `criteria prove` dans une unité temporaire. Conservez les notes privées dans `evaluation-only/`, hors des entrées publiques. Le contrôle reconstruit les retours à partir des critères publics et des catégories de vérification. Même pour le diagnostic, ne copiez ni notes, ni corrigés, ni journaux dans les tâches, espaces de travail ou instructions des candidats.
+
+Utilisez un espace de travail public distinct, sans liens. Les noms `evaluation-only`, `hidden-grader`, `hidden-grades` et `grader-results` sont refusés, y compris pour les dossiers ou avec une extension. Le contrôle des chemins ne détecte pas les données privées renommées ou collées.
+
 ## Sécurité et intégrité
 
 - Les fichiers de contrôle YAML et JSON sont écrits atomiquement.
@@ -454,6 +490,7 @@ Cette séquence est illustrative, pas une recette fixe. Les agents outillés peu
 - Les résultats des tentatives sont déduits des verdicts enregistrés ; dans les unités avec `criteria.yaml`, les verdicts des vérifications calculées ne soutiennent `accept` que lorsque `harneloop criteria prove` a enregistré une preuve discriminante actuelle dans des copies temporaires sans toucher l’espace de travail réel.
 - Les essais isolés (`harneloop trial run`) s’exécutent dans des copies temporaires de l’espace de travail ou des conteneurs avec environnements assainis, instantanés intacts, application du budget de temps écoulé et enregistrements d’arrêt structurés obligatoires, sans exposer les identifiants de l’hôte ni modifier le dossier source.
 - Les gates de complétion contrôlées par les candidats (`agent-facing/gate.yaml` ou `gate.yaml` dans le matériel du candidat ; exemple de référence dans `examples/completion-gate/`) ne s’exécutent que dans le bras `candidate`, ne réexécutent que les commandes de vérification déclarées par la cible elle-même (`criteria[*].checks`) contre des copies temporaires de l’espace de travail et de l’instantané intact, n’exposent jamais les commandes, contrôles ou preuves de `criteria.yaml` et restent strictement séparées du pipeline de verdicts.
+- Pour les essais `docker`, chaque vérification de la cible et chaque sonde générée utilisent un nouveau conteneur sans réseau fondé sur l’image d’origine, y compris les tests préliminaires et de confirmation FAIL. Les journaux du contrôle et des sondes indiquent `execution_mode`. Avec `local-copy`, `command` ou sans fournisseur, l’exécution se fait sur l’hôte. L’unité, l’auteur des sondes et les commandes locales doivent être fiables : un répertoire temporaire et un environnement minimal n’isolent pas le système de fichiers. Une sonde doit quitter avec le code zéro et signaler les échecs mesurés dans sa ligne JSON.
 - Les revues des juges (`harneloop judge run`) n’envoient que des paquets propres (jamais les transcriptions du producteur, le raisonnement, les auto-rapports ou les réponses de spécification en cache), vérifient mot pour mot chaque clause de spécification citée, routent vers des sondes les critères touchant la concurrence, le timing, l’ordonnancement, les performances, les seuils numériques et les données externes quelle que soit la confiance, exécutent chaque sonde depuis un rédacteur en sandbox dans son propre processus avec son propre délai, vérifient les sondes en échec par redérivation aveugle et un second rédacteur neuf, appliquent les réponses de spécification en cache après jugement comme des règles à chaque sujet y compris `known_good`, et exigent une calibration near-miss (`harneloop judge calibrate`) avant qu’un juge puisse trancher des critères `judged` ou `visual` purs.
 - Les couches candidates ne peuvent modifier l’état protégé du framework.
 - Les références de preuves doivent exister à l’ajout et à la promotion.
@@ -496,6 +533,8 @@ Exécutez les tests depuis le dépôt :
 ```bash
 python -m unittest discover -s tests
 ```
+
+Définissez `HARNELOOP_REQUIRE_DOCKER=1` pour faire échouer les tests réels au lieu de les ignorer si Docker ou une image de test locale manque. Pour utiliser pytest sans dépendance permanente : `uv run --with pytest python -m pytest`.
 
 Le projet utilise actuellement Python 3.11 ou plus récent. Un futur runtime Rust pourrait gérer des responsabilités renforcées de cycle de vie protégé, d’empaquetage, de surveillance de fichiers ou de distribution desktop après stabilisation.
 

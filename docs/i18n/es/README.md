@@ -446,6 +446,42 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 La secuencia es ilustrativa, no una receta fija. Los agentes con herramientas pueden realizar muchas acciones entre `run start` y `run finish`, capturar varios artefactos, crear varios intentos o esperar resultados externos.
 
 <a id="safety-and-integrity"></a>
+## Usar Harneloop desde un agente mediante MCP
+
+Ejecuta `harneloop mcp` dentro de una unidad de confianza o indica su ruta absoluta como último argumento. Reserva la conexión para el operador, nunca para el objetivo. Para Codex:
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+En Claude Code, usa `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+Comienza con `brief`. Consulta el resumen de la unidad, el mapa operativo y la política del juez como recursos. Las rutas se indican en relación con la unidad. `trial_run` recibe el texto literal de la tarea y devuelve un ID. Al reconectar, consulta `trial_status`. Cerrar el cliente no detiene el ensayo; usa `harneloop trial stop`.
+
+El servidor procesa una solicitud a la vez por conexión. Solo los ensayos se ejecutan en segundo plano. Durante una comprobación larga, consulta el estado desde otra conexión. Detén explícitamente los ensayos interrumpidos.
+
+## Reanudar un lote
+
+Con `trial run --trials N` y N mayor que uno, el límite de uso pausa la cola. Consulta `trial status UNIT --queue QUEUE_ID`. `resume_at` es orientativo: se usa el intervalo del proveedor o, en su defecto, una hora. Cuando vuelva el acceso, usa `trial resume UNIT QUEUE_ID` para repetir solo el ensayo pendiente. Los bloqueos de inicio de sesión requieren intervención. Se conservan los ensayos terminados; si cambia la configuración, inicia otro lote. Consulta los identificadores con `trial status UNIT --queues`.
+
+## Controles y diagnóstico
+
+Para un artefacto nuevo, usa como controles negativos un resultado casi correcto, otro desordenado y un ajuste constante. Añade un control positivo válido. Ejecuta `uv run python examples/from-scratch-controls/recipe.py` para probar `criteria prove` en una unidad temporal. Guarda las notas privadas en `evaluation-only/`, fuera de las entradas públicas. La puerta reconstruye los comentarios a partir de criterios públicos y categorías de comprobación. Ni siquiera al depurar copies notas, soluciones o registros de diagnóstico en las tareas, espacios de trabajo o instrucciones de candidatos.
+
+Usa espacios de trabajo públicos separados y sin enlaces. Los nombres `evaluation-only`, `hidden-grader`, `hidden-grades` y `grader-results` se rechazan también en carpetas o con extensión. El control de rutas no puede detectar datos privados renombrados o pegados.
+
 ## Seguridad e integridad
 
 - Los archivos de control YAML y JSON se escriben atómicamente.
@@ -454,6 +490,7 @@ La secuencia es ilustrativa, no una receta fija. Los agentes con herramientas pu
 - Los resultados de los intentos se derivan de los veredictos registrados; en unidades con `criteria.yaml`, los veredictos de comprobaciones calculadas respaldan `accept` solo cuando `harneloop criteria prove` ha registrado una prueba discriminante actual en copias temporales sin tocar el espacio de trabajo real.
 - Los ensayos aislados (`harneloop trial run`) se ejecutan en copias temporales del espacio de trabajo o contenedores con entornos depurados, instantáneas prístinas, aplicación del presupuesto de tiempo de reloj y registros de parada estructurados obligatorios, sin exponer credenciales del anfitrión ni modificar la carpeta de origen.
 - Las puertas de finalización propiedad de los candidatos (`agent-facing/gate.yaml` o `gate.yaml` en el material del candidato; ejemplo de referencia en `examples/completion-gate/`) se ejecutan solo en el brazo `candidate`, vuelven a ejecutar únicamente los comandos de comprobación declarados por el propio objetivo (`criteria[*].checks`) contra copias temporales del espacio de trabajo y de la instantánea prístina, nunca exponen comandos, controles o pruebas de `criteria.yaml` y permanecen estrictamente separadas de la canalización de veredictos.
+- En los ensayos con `docker`, cada comprobación del objetivo y cada sonda generada se ejecutan en un contenedor nuevo sin red con la imagen original, incluso en las pruebas preliminares y de FAIL. Los registros de la puerta y las sondas indican `execution_mode`. Con `local-copy`, `command` o sin proveedor se ejecutan en el equipo local. La unidad, el autor de las sondas y los comandos locales deben ser fiables: un directorio temporal y un entorno mínimo no aíslan el sistema de archivos. Una sonda debe terminar con código cero y comunicar los fallos medidos en su línea JSON.
 - Las revisiones de jueces (`harneloop judge run`) solo envían paquetes limpios (nunca transcripciones del productor, razonamiento, autoinformes ni respuestas de especificación en caché), verifican literalmente cada cláusula citada de la especificación, dirigen los criterios de concurrencia, temporización, ordenación, rendimiento, umbrales numéricos y datos externos a sondas sin importar la confianza, ejecutan cada sonda desde un escritor en sandbox en su propio proceso con su propio tiempo límite, verifican las sondas fallidas mediante rederivación ciega y un segundo escritor nuevo, aplican las respuestas de especificación en caché después del juicio como reglas a cada sujeto incluido `known_good`, y exigen calibración near-miss (`harneloop judge calibrate`) antes de que un juez pueda decidir criterios `judged` o `visual` puros.
 - Las capas candidatas no pueden modificar el estado protegido del framework.
 - Las referencias de evidencia deben existir al adjuntarse y al promoverse.
@@ -496,6 +533,8 @@ Ejecuta las pruebas desde el repositorio:
 ```bash
 python -m unittest discover -s tests
 ```
+
+Usa `HARNELOOP_REQUIRE_DOCKER=1` para que las pruebas reales fallen en lugar de omitirse cuando falte Docker o una imagen de prueba local. Para usar pytest sin una dependencia permanente: `uv run --with pytest python -m pytest`.
 
 El proyecto usa actualmente Python 3.11 o posterior. Cuando se estabilice el producto, un futuro runtime Rust podría asumir mayores responsabilidades protegidas de ciclo de vida, empaquetado, vigilancia de archivos o distribución de escritorio.
 

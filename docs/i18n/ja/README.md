@@ -446,6 +446,42 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 この順序は例示であり固定レシピではありません。ツール駆動のエージェントは `run start` と `run finish` の間に多くの操作を行い、複数成果物や試行を作ったり外部結果を待ったりできます。
 
 <a id="safety-and-integrity"></a>
+## エージェントから MCP 経由で Harneloop を使う
+
+信頼できるユニット内で `harneloop mcp` を実行するか、最後の引数でユニットの絶対パスを指定します。接続は運用担当エージェント専用です。対象エージェントには渡さないでください。Codex の場合：
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+Claude Code では `.mcp.json` を使用します。
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+まず `brief` を呼び出し、ユニットの概要、運用マップ、判定方針をリソースとして読みます。ツールのパスはユニットからの相対パスです。`trial_run` はタスク本文を直接受け取り、ID を返します。再接続後は `trial_status` で進捗を確認してください。クライアントを閉じても試行は続きます。止めるには `harneloop trial stop` を使います。
+
+接続ごとに 1 件ずつリクエストを処理します。バックグラウンドで実行されるのは試行だけです。長いチェックの間は別の接続で状態を確認してください。中断された試行は明示的に停止します。
+
+## 一括試行の再開
+
+`trial run --trials N` で N が 2 以上の場合、利用上限に達するとキューが一時停止します。`trial status UNIT --queue QUEUE_ID` で確認してください。`resume_at` は目安で、プロバイダーの指定間隔がなければ 1 時間後です。利用できるようになったら `trial resume UNIT QUEUE_ID` で未完了の試行だけを再開します。ログイン問題は手動で解消してください。完了済みの試行は保存されます。設定を変更した場合は新しい一括試行が必要です。 キュー ID は `trial status UNIT --queues` で確認できます。
+
+## 対照と診断
+
+新規成果物には、わずかに誤った結果、値を入れ替えた結果、定数による近似を陰性対照とし、正しい陽性対照も加えます。`uv run python examples/from-scratch-controls/recipe.py` で一時ユニットの `criteria prove` を試せます。非公開の採点結果は公開入力とは別の `evaluation-only/` に置きます。ゲートは公開基準とチェックの分類からフィードバックを作ります。デバッグ中も採点結果、正解、診断ログをタスク、作業領域、候補の指示にコピーしないでください。
+
+リンクのない専用の公開ワークスペースを使います。`evaluation-only`、`hidden-grader`、`hidden-grades`、`grader-results` はフォルダー名や拡張子付きのファイル名でも拒否されます。名称変更や貼り付けによる非公開データの混入はパスの検査では検出できません。
+
 ## 安全性と整合性
 
 - YAML と JSON の制御ファイルはアトミックに書き込まれます。
@@ -454,6 +490,7 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 - 試行の結果は記録された判定から導かれます。`criteria.yaml` があるユニットでは、計算チェックの判定が `accept` を支えるのは、`harneloop criteria prove` が実際のワークスペースに触れずに一時コピーで現在の識別力ある証明を記録している場合だけです。
 - 分離された試行（`harneloop trial run`）は、一時的なワークスペースコピーまたはコンテナ内で、洗浄された環境、ピュアスナップショット、実行時間予算の強制、必須の構造化停止記録を用いて実行され、ホストの認証情報を公開せずソースフォルダも変更しません。
 - 候補が所有する完了ゲート（候補素材内の `agent-facing/gate.yaml` または `gate.yaml`。参照例は `examples/completion-gate/`）は `candidate` アームでのみ実行され、対象自身が宣言したチェックコマンド（`criteria[*].checks`）だけをワークスペースとピュアスナップショットの一時コピーに対して再実行し、`criteria.yaml` のコマンド、コントロール、証明を決して公開せず、判定パイプラインから厳密に分離されます。
+- `docker` の試行では、スモークテストと FAIL の再検証を含め、対象が宣言したチェックと生成したプローブを、元のイメージに固定したネットワークなしの新しいコンテナで個別に実行します。ゲートとプローブの記録には `execution_mode` が残ります。`local-copy`、`command` またはプロバイダーなしの場合はホストで実行します。一時作業ディレクトリと最小限の環境変数ではファイルシステムを隔離できないため、信頼できるユニット、作成者、ホストコマンドだけを使ってください。プローブの終了コードはゼロとし、測定した失敗は JSON 行で報告します。
 - 判定者レビュー（`harneloop judge run`）はクリーンなパケットだけを送信し（制作者のトランスクリプト、推論、自己報告、キャッシュ済み仕様回答は送りません）、引用された仕様条項をすべて逐語的に検証し、並行処理、タイミング、順序、性能、数値しきい値、外部データの基準を信頼度に関係なくプローブへ回し、サンドボックス化された writer から各プローブを独自プロセスと独自タイムアウトで実行し、失敗したプローブを blind re-derivation と新しい第 2 writer で検証し、キャッシュ済み仕様回答を判定後のルールとして `known_good` を含むすべての対象に適用し、ニアミス較正（`harneloop judge calibrate`）を経た判定者だけが純粋な `judged` または `visual` 基準を決定できるように要求します。
 - 候補オーバーレイは保護されたフレームワーク状態を変更できません。
 - 証拠の参照先は添付時と昇格時に存在する必要があります。
@@ -496,6 +533,8 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 ```bash
 python -m unittest discover -s tests
 ```
+
+`HARNELOOP_REQUIRE_DOCKER=1` を設定すると、Docker またはローカルのテスト用イメージがない場合に実機テストがスキップされず失敗します。pytest を恒久的な依存関係にせずに実行するには `uv run --with pytest python -m pytest` を使います。
 
 現在 Python 3.11 以降を使用します。製品の機能面が安定したら、将来の Rust ランタイムが、保護されたライフサイクル、パッケージ化、ファイル監視、デスクトップ配布をより強く担う可能性があります。
 

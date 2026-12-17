@@ -111,6 +111,7 @@ STOP_RECORD_OUTPUT_SCHEMA: dict[str, Any] = {
 }
 
 _CLAUDE_REFUSAL_PATTERNS = (
+    re.compile(r"\b(?:usage|rate)[\s_-]+limits?\b|\btoo many requests\b", re.IGNORECASE),
     re.compile(r"\brefus(?:ed|al|ing)\b", re.IGNORECASE),
     re.compile(r"\bnot\s+logged\s+in\b", re.IGNORECASE),
     re.compile(r"\bplease\s+run\s+/login\b", re.IGNORECASE),
@@ -222,12 +223,18 @@ def _scrub_prefixes(
 
 
 def scrub_gate_check_env(base_env: Mapping[str, str] | None = None) -> tuple[dict[str, str], list[str]]:
-    """Scrub agent vars, host secrets, and all `HARNELOOP_*` vars before running target checks."""
-    return _scrub_prefixes(
-        base_env,
-        (*SCRUBBED_CLAUDE_PREFIXES, *SCRUBBED_CODEX_PREFIXES, *SCRUBBED_HARNELOOP_PREFIXES),
-        extra_exact_upper={"OPENAI_API_KEY", "CODEX_API_KEY"},
-    )
+    """Minimal environment for host checks, probes, and command adapters.
+
+    The caller adds only the documented role-specific exchange variables.
+    A clean environment is not a filesystem sandbox.
+    """
+    allowed = {
+        "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR",
+        "LANG", "LC_ALL", "LC_CTYPE", "TZ", "PYTHONUTF8", "PYTHONIOENCODING",
+    }
+    source = os.environ if base_env is None else base_env
+    kept = {key: value for key, value in source.items() if key.upper() in allowed}
+    return kept, sorted(set(source) - set(kept))
 
 
 def prepare_codex_home(source_codex_home: Path | None = None) -> tuple[Path, bool]:
@@ -771,7 +778,7 @@ def parse_codex_output(stdout: str, *, last_message_path: Path | None) -> tuple[
 
 
 _CODEX_BLOCKED_PATTERNS = (
-    re.compile(r"\busage\s+limit\b", re.IGNORECASE),
+    re.compile(r"\b(?:usage|rate)[\s_-]+limits?\b|\btoo many requests\b", re.IGNORECASE),
     re.compile(r"\brate[\s-]+limit", re.IGNORECASE),
     re.compile(r"\bquota\b", re.IGNORECASE),
     re.compile(r"\b(?:not\s+logged\s+in|unauthori[sz]ed|authentication|log\s*in\s+again)\b", re.IGNORECASE),
@@ -1759,6 +1766,17 @@ def run_clean_structured_adapter(
                 "scrubbed_env_count": len(removed),
                 "command_kind": "argv" if isinstance(argv, list) else "shell",
             }
+
+        if role == "probe_writer" and adapter != "command":
+            # Keep platform-specific paths used by the trusted local CLI, not an
+            # arbitrary ambient environment. The command adapter is already narrow.
+            essential, _ = scrub_gate_check_env(env)
+            platform_keys = {"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME"}
+            if adapter == "codex-cli":
+                platform_keys.update({"CODEX_HOME", "OPENAI_API_KEY", "CODEX_API_KEY"})
+            essential.update((key, val) for key, val in env.items() if key.upper() in platform_keys)
+            fingerprint["scrubbed_env_count"] += len(env) - len(essential)
+            env = essential
 
         wall_limit = timeout_seconds
         if wall_limit is None:
