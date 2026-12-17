@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from .errors import HarneloopError
 from .state import now_iso, update_state
@@ -11,6 +11,8 @@ from .yamlio import read_yaml, write_yaml
 
 ENVIRONMENT_MODES = {"existing", "assisted", "managed"}
 INTERACTION_MODES = {"command", "mcp", "manual", "custom"}
+PROVIDER_KINDS = {"local-copy", "docker", "command"}
+PROVIDER_COMMAND_OPS = {"create", "exec", "export", "reset", "restore_pristine", "cleanup"}
 
 
 def normalize_notes(notes: list[str] | tuple[str, ...] | None) -> list[str]:
@@ -39,6 +41,14 @@ def connect_environment(
     interaction_mode: str = "command",
     tool: list[str] | tuple[str, ...] | None = None,
     notes: list[str] | tuple[str, ...] | None = None,
+    *,
+    provider: str | None = None,
+    workspace_source: str | None = None,
+    docker_image: str | None = None,
+    docker_workdir: str | None = None,
+    docker_mount_mode: str | None = None,
+    export_path: list[str] | tuple[str, ...] | None = None,
+    provider_commands: Mapping[str, str | list[str]] | None = None,
 ) -> dict[str, Any]:
     unit_root = unit_root.resolve()
     ensure_unit(unit_root)
@@ -48,6 +58,48 @@ def connect_environment(
     if interaction_mode not in INTERACTION_MODES:
         supported = ", ".join(sorted(INTERACTION_MODES))
         raise HarneloopError(f"Unknown interaction mode `{interaction_mode}`. Expected one of: {supported}")
+
+    workspace_provider: dict[str, Any] | None = None
+    has_provider_cfg = any(
+        value is not None and value != []
+        for value in (
+            provider,
+            workspace_source,
+            docker_image,
+            docker_workdir,
+            docker_mount_mode,
+            export_path,
+            provider_commands,
+        )
+    )
+    if has_provider_cfg:
+        selected_provider = provider or ("docker" if docker_image else ("command" if provider_commands else "local-copy"))
+        if selected_provider not in PROVIDER_KINDS:
+            supported = ", ".join(sorted(PROVIDER_KINDS))
+            raise HarneloopError(f"Unknown workspace provider `{selected_provider}`. Expected one of: {supported}")
+        workspace_provider = {"kind": selected_provider}
+        if workspace_source is not None:
+            workspace_provider["source_path"] = workspace_source
+        if docker_image is not None:
+            workspace_provider["image"] = docker_image
+        if docker_workdir is not None:
+            workspace_provider["workdir"] = docker_workdir
+        if docker_mount_mode is not None:
+            workspace_provider["mount_mode"] = docker_mount_mode
+        normalized_exports = [item for item in (export_path or []) if item]
+        if normalized_exports:
+            workspace_provider["export_paths"] = normalized_exports
+        if provider_commands is not None:
+            unknown_ops = sorted(set(provider_commands) - PROVIDER_COMMAND_OPS)
+            if unknown_ops:
+                raise HarneloopError(
+                    f"Unknown workspace provider command operation(s): {', '.join(unknown_ops)}. "
+                    f"Expected one of: {', '.join(sorted(PROVIDER_COMMAND_OPS))}"
+                )
+            workspace_provider["commands"] = {
+                op: (list(cmd) if isinstance(cmd, list) else str(cmd))
+                for op, cmd in provider_commands.items()
+            }
 
     root = environment_root(unit_root)
     root.mkdir(parents=True, exist_ok=True)
@@ -63,6 +115,8 @@ def connect_environment(
         "notes": normalize_notes(notes),
         "created_at": now_iso(),
     }
+    if workspace_provider is not None:
+        contract["workspace_provider"] = workspace_provider
     write_yaml(contract_path(unit_root), contract)
     (root / "README.md").write_text(render_environment_status(unit_root, contract), encoding="utf-8", newline="\n")
     (root / "GETTING_STARTED.md").write_text(render_getting_started(contract), encoding="utf-8", newline="\n")
@@ -123,6 +177,24 @@ def render_environment_status(unit_root: Path, contract: dict[str, Any] | None =
     if tools:
         lines.extend(["", "## Declared Tools", ""])
         lines.extend(f"- `{tool}`" for tool in tools)
+    ws_provider = data.get("workspace_provider")
+    if isinstance(ws_provider, Mapping):
+        lines.extend(
+            [
+                "",
+                "## Workspace Provider",
+                "",
+                f"- Provider: `{ws_provider.get('kind')}`",
+            ]
+        )
+        if ws_provider.get("source_path"):
+            lines.append(f"- Source path: `{ws_provider['source_path']}`")
+        if ws_provider.get("image"):
+            lines.append(f"- Container image: `{ws_provider['image']}`")
+        if ws_provider.get("workdir"):
+            lines.append(f"- Container workdir: `{ws_provider['workdir']}`")
+        if ws_provider.get("export_paths"):
+            lines.append(f"- Export paths: `{', '.join(ws_provider['export_paths'])}`")
     notes = data.get("notes") or []
     if notes:
         lines.extend(["", "## Notes", ""])

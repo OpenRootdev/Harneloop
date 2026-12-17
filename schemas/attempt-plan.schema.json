@@ -21,6 +21,28 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "criteria": {
+      "type": "array",
+      "description": "Frozen when the plan is created from criteria.yaml (when present), --criterion, or success checks as computed criteria check-1, check-2, and so on.",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "statement"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+          "kind": { "type": "string", "enum": ["computed", "judged", "visual"] },
+          "statement": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "criteria_source": {
+      "type": "string",
+      "enum": ["criteria.yaml", "cli", "success_checks"]
+    },
+    "criteria_yaml_sha256": {
+      "type": ["string", "null"]
+    },
     "notes": {
       "type": "array",
       "items": { "type": "string" }
@@ -31,7 +53,22 @@
     },
     "conclusions": {
       "type": "array",
-      "items": { "type": "object" }
+      "items": {
+        "type": "object",
+        "required": ["id", "run_id", "outcome", "decision", "summary", "confidence"],
+        "properties": {
+          "outcome": { "type": "string", "enum": ["pass", "partial", "fail", "inconclusive"] },
+          "outcome_source": { "type": "string", "enum": ["verdicts"], "description": "Absent on conclusions recorded before outcomes were derived." },
+          "claimed_outcome": { "type": ["string", "null"], "enum": ["pass", "partial", "fail", "inconclusive", null], "description": "Deprecated --outcome value, recorded but never used." },
+          "decision": { "type": "string", "enum": ["accept", "create_candidate", "rerun", "request_input", "stop"] },
+          "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+          "criteria": { "type": "array", "items": { "type": "object" } },
+          "verdict_ids": { "type": "array", "items": { "type": "string" } },
+          "stop_reason": { "type": ["string", "null"] },
+          "stop_flags": { "type": "array", "items": { "type": "string" } }
+        },
+        "additionalProperties": true
+      }
     },
     "created_at": { "type": "string" }
   },

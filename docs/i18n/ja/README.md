@@ -147,6 +147,9 @@ my-harness-unit/
   unit.yaml                 identity and current version
   UNIT_AGENT.md             instructions for agents entering the unit
   operational-map.md        current understanding of tools, artifacts, and workflow
+  criteria.yaml             declared criteria and controls for computed checks
+  judges/                   judge policy overrides, calibrations, and cached spec questions
+  profiles/                 target profiles (adapter, model, effort, tier, budget)
   target/                   task goal and suggested first tests
   environment/              contract for commands, MCP tools, apps, and artifact paths
   agent-facing/             promoted instructions and context
@@ -156,6 +159,7 @@ my-harness-unit/
   regression-cases/         failures that future candidates should not repeat
   candidates/               isolated proposed harness changes
   runtime/                  local runs and captured artifacts
+  trials/                   local isolated trial records (excluded from packages)
   versions/                 restorable promoted snapshots
   provenance/               human-readable change history
 ```
@@ -176,7 +180,7 @@ my-harness-unit/
 2. **環境を対応付けます。** 操作エージェントが実際のタスクの実行方法と証拠の取得先を調べます。
 3. **前提を整理します。** 初回の実行前に重要なコンテキストを確認、委任、または推論と明示します。
 4. **ベースラインを実行します。** ハーネスを変更する前にタスクを試します。
-5. **確認して結論を出します。** 成果物を評価し、受け入れ、変更、再実行、入力要求、停止を明示します。
+5. **確認して結論を出します。** 実行が止まった理由と基準ごとの判定を記録します。Harneloop が結果を導き、エージェントは受け入れ、変更、再実行、入力要求、停止を明示します。
 6. **必要なら候補を作成・拡張します。** 関連変更を独立したまとまりに集め、別の問題には並行候補を使えます。
 7. **リスクに応じて検証します。** 構造、対象限定、代表的、完全なチェックを使い証拠を添付します。
 8. **昇格、修正、待機、停止を選びます。** 裏付けのある改善を版にし、弱い候補は修正または却下します。
@@ -264,7 +268,9 @@ a candidate is needed. Do not promote a candidate without evidence.
 - 実行、成果物、証拠、昇格、ロールバック、待機、停止、再開には Harneloop コマンドを使ってください。
 - 認証情報、有料サービス、外部アクセス、セキュリティに影響するツール、高額なインフラの追加前には確認してください。
 - 前提、成果物パス、ツール、自動化が変わったら運用マップを更新してください。
-- 実行完了だけで止めず、成果物を確認し、`harneloop attempt conclude` で明示的な判断を記録してください。
+- 作業を受け入れる根拠にする前に、`criteria.yaml` で `harneloop criteria add` により基準を宣言し、ネガティブコントロールに対して `harneloop criteria prove` で計算チェックを証明してください。
+- ニアミス否定例で判定者構成を `harneloop judge calibrate` で較正し、`harneloop judge run` でクリーンなレビューを実行し、`harneloop probe run` でサンドボックス化されたプローブを実行し、エスカレーションされた仕様の質問を `harneloop judge answer` で解決してください。
+- 実行完了だけで止めず、`harneloop run stop` で停止理由を、`harneloop verdict add` で基準ごとの判定を、`harneloop attempt conclude` で明示的な判断を記録してください。結果は判定から導かれ、自己申告されることはありません。
 
 機械可読の導入情報は次で取得できます：
 
@@ -355,9 +361,12 @@ CLI は、どの MCP ツールがアプリを制御するか、レンダリン�
 | ファイル・領域 | 変更する状況 |
 |---|---|
 | `operational-map.md` | ツール、成果物保存先、前提、制約、ワークフローの変更 |
+| `criteria.yaml` | 受け入れ基準、計算チェック、しきい値、ネガティブコントロールの変更 |
+| `judges/` | 判定者ポリシーの上書き（`judges/policy.md`）、較正記録（`judges/<config-id>/calibration.json`）、キャッシュ済み仕様回答（`judges/spec-questions.json`）の変更 |
+| `profiles/<name>.yaml` | 対象アダプター、モデル、effort、能力階層、分離モード、予算、修復ターン、コンテキスト方針の変更 |
 | `target/brief.yaml` | タスク群、成功定義、期待する成果物、既知のリスクの変更 |
 | `environment/contract.yaml` | コマンド、MCP ツール、設定・対話モード、出力パスの変更 |
-| `agent-facing/` | 検証済み候補が新しい指示や再利用可能なコンテキストを昇格 |
+| `agent-facing/` | 検証済み候補が新しい指示、完了ゲート設定、再利用可能なコンテキストを昇格 |
 | `observers/` と `validators/` | 成果物確認や決定的なチェックの改善が必要 |
 | `regression-cases/` | 発見した失敗を今後の反復でテストする必要 |
 | `tools/` と `infrastructure/` | 性能向上にユニット固有の能力やサービスが必要 |
@@ -406,10 +415,23 @@ Harneloop はタスクを繰り返し、出力を確認でき、失敗を持続�
 harneloop init-unit ./my-unit --id my-unit --name "My Harness Unit" --template artifact-review
 harneloop target set my-unit --task "..." --success "..."
 harneloop environment connect my-unit --name "..." --mode existing --description "..."
+harneloop criteria add my-unit --id layout --kind visual --statement "..." --source "User prompt"
+harneloop criteria prove my-unit
+harneloop judge calibrate my-unit --config-id judge-v6 --profile judge-clean --negative graded_failure:./near-miss --known-good ./known-good
+harneloop judge run my-unit --profile judge-clean --config-id judge-v6 --trial trial-0001
+harneloop probe run my-unit --trial trial-0001 --writer-profile writer-clean
+harneloop judge answer my-unit sq-0001 --open --note "Either behavior is permitted"
+harneloop profile add my-unit --name clean-target --adapter codex-cli --model gpt-5.4-mini --effort low --isolation clean --wall-seconds 300
+harneloop profile test my-unit clean-target
 harneloop attempt plan my-unit --goal "..." --method "..."
-harneloop run start my-unit --task "Baseline attempt"
+harneloop trial run my-unit --profile clean-target --arm baseline --task "..." --trials 1
+harneloop trial status my-unit
+harneloop run start my-unit --task "Baseline attempt" --attempt-id attempt-0001
 harneloop artifact add my-unit run-0001 ./output.png --kind image
+harneloop run stop my-unit run-0001 --reason criteria_met --claim layout=met:artifact-0001
 harneloop run finish my-unit run-0001 --status succeeded --summary "Baseline captured"
+harneloop verdict add my-unit run-0001 --criterion layout --result fail --source human --reviewer "..."
+harneloop attempt conclude my-unit attempt-0001 --run-id run-0001 --decision create_candidate --summary "..." --confidence medium
 harneloop candidate create my-unit --summary "Improve artifact construction" --plane target_harness --validation-tier representative
 harneloop run start my-unit --task "Test candidate improvement" --candidate-id cand-0001
 harneloop artifact add my-unit run-0002 ./improved-output.png --kind image
@@ -424,18 +446,59 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 この順序は例示であり固定レシピではありません。ツール駆動のエージェントは `run start` と `run finish` の間に多くの操作を行い、複数成果物や試行を作ったり外部結果を待ったりできます。
 
 <a id="safety-and-integrity"></a>
+## エージェントから MCP 経由で Harneloop を使う
+
+信頼できるユニット内で `harneloop mcp` を実行するか、最後の引数でユニットの絶対パスを指定します。接続は運用担当エージェント専用です。対象エージェントには渡さないでください。Codex の場合：
+
+```bash
+codex mcp add harneloop -- harneloop mcp "/absolute/path/to/unit"
+```
+
+Claude Code では `.mcp.json` を使用します。
+
+```json
+{
+  "mcpServers": {
+    "harneloop": {
+      "type": "stdio",
+      "command": "harneloop",
+      "args": ["mcp", "/absolute/path/to/unit"]
+    }
+  }
+}
+```
+
+まず `brief` を呼び出し、ユニットの概要、運用マップ、判定方針をリソースとして読みます。ツールのパスはユニットからの相対パスです。`trial_run` はタスク本文を直接受け取り、ID を返します。再接続後は `trial_status` で進捗を確認してください。クライアントを閉じても試行は続きます。止めるには `harneloop trial stop` を使います。
+
+接続ごとに 1 件ずつリクエストを処理します。バックグラウンドで実行されるのは試行だけです。長いチェックの間は別の接続で状態を確認してください。中断された試行は明示的に停止します。
+
+## 一括試行の再開
+
+`trial run --trials N` で N が 2 以上の場合、利用上限に達するとキューが一時停止します。`trial status UNIT --queue QUEUE_ID` で確認してください。`resume_at` は目安で、プロバイダーの指定間隔がなければ 1 時間後です。利用できるようになったら `trial resume UNIT QUEUE_ID` で未完了の試行だけを再開します。ログイン問題は手動で解消してください。完了済みの試行は保存されます。設定を変更した場合は新しい一括試行が必要です。 キュー ID は `trial status UNIT --queues` で確認できます。
+
+## 対照と診断
+
+新規成果物には、わずかに誤った結果、値を入れ替えた結果、定数による近似を陰性対照とし、正しい陽性対照も加えます。`uv run python examples/from-scratch-controls/recipe.py` で一時ユニットの `criteria prove` を試せます。非公開の採点結果は公開入力とは別の `evaluation-only/` に置きます。ゲートは公開基準とチェックの分類からフィードバックを作ります。デバッグ中も採点結果、正解、診断ログをタスク、作業領域、候補の指示にコピーしないでください。
+
+リンクのない専用の公開ワークスペースを使います。`evaluation-only`、`hidden-grader`、`hidden-grades`、`grader-results` はフォルダー名や拡張子付きのファイル名でも拒否されます。名称変更や貼り付けによる非公開データの混入はパスの検査では検出できません。
+
 ## 安全性と整合性
 
 - YAML と JSON の制御ファイルはアトミックに書き込まれます。
 - 並行 ID 割り当てと読み取り・変更・書き込みはハーネス内のロックを使います。
 - 終了済み実行は変更も再終了もできません。
+- 試行の結果は記録された判定から導かれます。`criteria.yaml` があるユニットでは、計算チェックの判定が `accept` を支えるのは、`harneloop criteria prove` が実際のワークスペースに触れずに一時コピーで現在の識別力ある証明を記録している場合だけです。
+- 分離された試行（`harneloop trial run`）は、一時的なワークスペースコピーまたはコンテナ内で、洗浄された環境、ピュアスナップショット、実行時間予算の強制、必須の構造化停止記録を用いて実行され、ホストの認証情報を公開せずソースフォルダも変更しません。
+- 候補が所有する完了ゲート（候補素材内の `agent-facing/gate.yaml` または `gate.yaml`。参照例は `examples/completion-gate/`）は `candidate` アームでのみ実行され、対象自身が宣言したチェックコマンド（`criteria[*].checks`）だけをワークスペースとピュアスナップショットの一時コピーに対して再実行し、`criteria.yaml` のコマンド、コントロール、証明を決して公開せず、判定パイプラインから厳密に分離されます。
+- `docker` の試行では、スモークテストと FAIL の再検証を含め、対象が宣言したチェックと生成したプローブを、元のイメージに固定したネットワークなしの新しいコンテナで個別に実行します。ゲートとプローブの記録には `execution_mode` が残ります。`local-copy`、`command` またはプロバイダーなしの場合はホストで実行します。一時作業ディレクトリと最小限の環境変数ではファイルシステムを隔離できないため、信頼できるユニット、作成者、ホストコマンドだけを使ってください。プローブの終了コードはゼロとし、測定した失敗は JSON 行で報告します。
+- 判定者レビュー（`harneloop judge run`）はクリーンなパケットだけを送信し（制作者のトランスクリプト、推論、自己報告、キャッシュ済み仕様回答は送りません）、引用された仕様条項をすべて逐語的に検証し、並行処理、タイミング、順序、性能、数値しきい値、外部データの基準を信頼度に関係なくプローブへ回し、サンドボックス化された writer から各プローブを独自プロセスと独自タイムアウトで実行し、失敗したプローブを blind re-derivation と新しい第 2 writer で検証し、キャッシュ済み仕様回答を判定後のルールとして `known_good` を含むすべての対象に適用し、ニアミス較正（`harneloop judge calibrate`）を経た判定者だけが純粋な `judged` または `visual` 基準を決定できるように要求します。
 - 候補オーバーレイは保護されたフレームワーク状態を変更できません。
 - 証拠の参照先は添付時と昇格時に存在する必要があります。
 - 候補証拠は現在のベース版と宣言済み検証レベルに一致する必要があります。
 - 並行候補は別候補の昇格後も残りますが、昇格前にリベースと新しい証拠が必要です。
 - 昇格済み版は復元可能なスナップショットとして保存されます。
 - ロールバックは記録されるフレームワーク操作です。
-- thin パッケージは実行データ、候補、キャッシュ、一般的な秘密情報ファイルを除外します。
+- thin パッケージは実行データ、試行、候補、キャッシュ、一般的な秘密情報ファイルを除外します。
 
 <a id="documentation"></a>
 ## ドキュメント
@@ -470,6 +533,8 @@ harneloop package my-unit --output ./my-unit-0.1.0.tar.gz
 ```bash
 python -m unittest discover -s tests
 ```
+
+`HARNELOOP_REQUIRE_DOCKER=1` を設定すると、Docker またはローカルのテスト用イメージがない場合に実機テストがスキップされず失敗します。pytest を恒久的な依存関係にせずに実行するには `uv run --with pytest python -m pytest` を使います。
 
 現在 Python 3.11 以降を使用します。製品の機能面が安定したら、将来の Rust ランタイムが、保護されたライフサイクル、パッケージ化、ファイル監視、デスクトップ配布をより強く担う可能性があります。
 

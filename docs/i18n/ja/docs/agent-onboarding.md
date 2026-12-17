@@ -97,9 +97,13 @@ Harneloop は環境対応を記録しますが、テスト先、MCP ツール、
 - 目標、成功戦略、検証の優先、推奨成果物は対象ブリーフになります：`harneloop target set`。
 - 現在の作業マップを `operational-map.md` に記録・更新します。
 - 既存コマンド、MCP、手動手順、独自ツールは環境契約になります：`harneloop environment connect`。
-- 最初の実ワークフローを試行計画にします：`harneloop attempt plan`。
+- 受け入れ基準とコントロールは `criteria.yaml` に置きます。`harneloop criteria add` で宣言し、`harneloop criteria snapshot` で読み取り専用の開始状態を記録し、`harneloop criteria list` で状態を確認し、`harneloop criteria prove` で一時コピー内の計算チェックを証明します。
+- 再利用可能な対象設定は `profiles/<name>.yaml` に置きます。`harneloop profile add` で宣言し（任意の `--repair-turns` を含み、階層別既定値は `small` = 3、`mid` = 2、`frontier` = 1）、`harneloop profile list` で確認し、`harneloop profile test` でモデル呼び出しを消費せずアダプターの準備を検査します。
+- 分離されたベースラインと候補の試行は `harneloop trial run` で実行し、`harneloop trial status` で実行中・中断状態を報告し、`harneloop trial stop` でオペレーター停止を記録します。候補は `agent-facing/gate.yaml` を宣言して完了ゲートを任意で有効にできます（コピー可能な参照候補は `examples/completion-gate/` にあります）。ゲートラウンドは評価の判定とは別に `gate.json` に記録されます。
+- クリーンな判定者レビュー、プローブ、較正、キャッシュ済み仕様回答は `judges/` と `trials/trial-NNNN/{judge,probes}/` にあります。ニアミス否定例で `harneloop judge calibrate` により判定者を較正し、`harneloop judge run` で提出物をレビューし、`harneloop probe run` でサンドボックス化プローブを実行し（`harneloop probe list` で確認）、エスカレーションされた仕様の質問を `harneloop judge answer` で一度だけ回答します（`harneloop judge questions` で一覧）。
+- 最初の実ワークフローを試行計画にします：`harneloop attempt plan`。`criteria.yaml` がある場合はそこから基準を固定します（`--criterion` と `--success-check` は引き続き使えます）。
 - 出力を実行成果物にします：`harneloop run start`、`harneloop artifact add`、`harneloop run finish`。
-- 結果の品質と次の判断を `harneloop attempt conclude` で記録します。
+- 各実行の停止理由を `harneloop run stop` で、基準ごとの判定を `harneloop verdict add` で記録します。`harneloop attempt conclude` が判定から結果を導き、次の判断を記録します。
 - ハーネス変更は候補となり、昇格前に証拠が必要です。
 - ユーザーの既定値は `harneloop settings` で管理します。
 - `harneloop units` でローカルユニットを一覧・登録できます。登録後は任意ディレクトリのユニット用コマンドで ID や名前を使えます。
@@ -113,9 +117,9 @@ Harneloop は環境対応を記録しますが、テスト先、MCP ツール、
 
 必要な成果物や人の判断が遅れたら `harneloop state wait` を使います。能力限界に達したようなら、理由と次の行動を示して `harneloop state stop` を使います。
 
-実行終了は状態の記録で、品質証明ではありません。成果物を確認し、現状受け入れ、候補作成、修正計画で再実行、入力要求、停止のどれかを明示します。初回の良好な結果は候補なしで受け入れられます。期待する証拠が欠けたまま無条件合格にはできません。
+実行終了は状態の記録で、品質証明ではありません。停止理由と基準ごとの判定を記録し、現状受け入れ、候補作成、修正計画で再実行、入力要求、停止のどれかを明示します。結果は Harneloop が判定から導きます。`accept` には、計算型の各基準について、証明済みの識別力のあるチェック（`harneloop criteria prove`）または実行済みプローブに裏付けられた合格判定が必要です。評価型と視覚型の基準は、較正済みの判定者または人のレビュー（`human`）でも決まります。初回の良好な結果は候補なしで受け入れられます。期待する証拠が欠けたまま無条件合格にはできません。
 
-ユニットの開始・再開時には `harneloop brief <unit>` を実行します。生成ブリーフはそのユニットに限定され、同じセッションの無関係な作業には影響しません。
+ユニットの開始・再開時には `harneloop brief <unit>` を実行します。生成ブリーフはそのユニットに限定され、同じセッションの無関係な作業には影響しません。ドリフトも示します：結論のない実行、証拠のない候補、`false_completion` の停止、予算を残したオペレーター停止、最終停止時点で完了ゲートのチェックが未カバーまたは非識別のままだった試行、未証明・識別力なし・証明が古い基準、未較正または較正が古くなった判定者、未解決のプローブエスカレーションや仕様の質問です。
 
 <a id="candidate-batching-and-parallel-work"></a>
 ## 候補のまとめ方と並行作業

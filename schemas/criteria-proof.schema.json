@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/criteria-proof.schema.json",
+  "title": "Harneloop Criteria Proof Records",
+  "description": "Stored as .evolve/criteria/proof.yaml. Records discrimination proofs for computed criteria, control execution excerpts, and content hashes used for staleness checks.",
+  "type": "object",
+  "required": ["schema_version", "updated_at", "criteria_yaml_sha256", "criteria"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "updated_at": { "type": ["string", "null"] },
+    "criteria_yaml_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "criteria": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "criterion_id",
+          "kind",
+          "discriminating",
+          "proved_at",
+          "reason",
+          "criteria_yaml_sha256",
+          "check_sha256",
+          "controls_sha256",
+          "negative_controls",
+          "positive_controls"
+        ],
+        "properties": {
+          "criterion_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+          "kind": { "type": "string", "const": "computed" },
+          "discriminating": { "type": "boolean" },
+          "proved_at": { "type": "string" },
+          "reason": { "type": "string" },
+          "criteria_yaml_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "check_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "controls_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "check_files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["path", "sha256"],
+              "properties": {
+                "path": { "type": "string" },
+                "sha256": { "type": "string" }
+              }
+            }
+          },
+          "negative_controls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "control_sha256",
+                "applied",
+                "check_passed",
+                "rejected",
+                "exit_code",
+                "timed_out",
+                "duration_seconds",
+                "stdout_excerpt",
+                "stderr_excerpt",
+                "evaluation_detail"
+              ],
+              "properties": {
+                "id": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pristine", "mutation", "artifact"] },
+                "control_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                "applied": { "type": "boolean" },
+                "check_passed": { "type": "boolean" },
+                "rejected": { "type": "boolean" },
+                "exit_code": { "type": ["integer", "null"] },
+                "timed_out": { "type": "boolean" },
+                "duration_seconds": { "type": "number" },
+                "stdout_excerpt": { "type": "string" },
+                "stderr_excerpt": { "type": "string" },
+                "evaluation_detail": { "type": "string" }
+              },
+              "additionalProperties": true
+            }
+          },
+          "positive_controls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "control_sha256",
+                "applied",
+                "check_passed",
+                "exit_code",
+                "timed_out",
+                "duration_seconds",
+                "stdout_excerpt",
+                "stderr_excerpt",
+                "evaluation_detail"
+              ],
+              "properties": {
+                "id": { "type": "string" },
+                "kind": { "type": "string", "enum": ["workspace", "mutation", "artifact"] },
+                "control_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                "applied": { "type": "boolean" },
+                "check_passed": { "type": "boolean" },
+                "exit_code": { "type": ["integer", "null"] },
+                "timed_out": { "type": "boolean" },
+                "duration_seconds": { "type": "number" },
+                "stdout_excerpt": { "type": "string" },
+                "stderr_excerpt": { "type": "string" },
+                "evaluation_detail": { "type": "string" }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

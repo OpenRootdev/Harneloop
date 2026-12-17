@@ -97,9 +97,13 @@ Harneloop 记录环境映射，不会自行发现测试端点、MCP 工具、运
 - 目标、成功策略、验证偏好和建议产物形成目标简报：`harneloop target set`。
 - 单元当前工作地图记录并修订于 `operational-map.md`。
 - 现有命令、MCP 服务器、手动步骤或自定义工具形成环境契约：`harneloop environment connect`。
-- 首个真实工作流形成尝试计划：`harneloop attempt plan`。
+- 验收标准和控制项位于 `criteria.yaml`：使用 `harneloop criteria add` 声明，使用 `harneloop criteria snapshot` 捕获只读初始状态，使用 `harneloop criteria list` 查看状态，并使用 `harneloop criteria prove` 在临时副本中证明计算型检查。
+- 可复用的目标配置位于 `profiles/<name>.yaml`：使用 `harneloop profile add` 声明（包括可选的 `--repair-turns`，按层级默认：`small` = 3、`mid` = 2、`frontier` = 1），使用 `harneloop profile list` 查看，并使用 `harneloop profile test` 在不消耗模型调用的情况下检查适配器就绪状态。
+- 隔离的基线与候选试验使用 `harneloop trial run` 运行，使用 `harneloop trial status` 报告进行中或中断的状态，并使用 `harneloop trial stop` 记录操作员停止。候选可通过声明 `agent-facing/gate.yaml` 选择启用完成门槛（可复制参考候选见 `examples/completion-gate/`）；门槛轮次记录在 `gate.json` 中，与评估裁定分开。
+- 干净的评判器评审、探针、校准和缓存的规范答案位于 `judges/` 与 `trials/trial-NNNN/{judge,probes}/`：使用 `harneloop judge calibrate` 在近似失败负例上校准评判器，使用 `harneloop judge run` 评审提交物，使用 `harneloop probe run` 执行沙盒探针（用 `harneloop probe list` 检查），并使用 `harneloop judge answer` 对已上报的规范问题回答一次（用 `harneloop judge questions` 列出）。
+- 首个真实工作流形成尝试计划：`harneloop attempt plan`；当 `criteria.yaml` 存在时，它会冻结其中的标准（`--criterion` 和 `--success-check` 仍可使用）。
 - 生成输出成为运行产物：`harneloop run start`、`harneloop artifact add`、`harneloop run finish`。
-- 使用 `harneloop attempt conclude` 记录结果质量与下一生命周期决定。
+- 使用 `harneloop run stop` 记录每次运行的停止原因，使用 `harneloop verdict add` 记录每项标准的裁定；`harneloop attempt conclude` 据此推导结果并记录下一生命周期决定。
 - harness 变更成为候选，提升前需要证据。
 - 使用 `harneloop settings` 管理用户默认值。
 - 用 `harneloop units` 列出或注册本地单元。注册后，可在任意目录的单元命令中使用其 ID 或名称。
@@ -113,9 +117,9 @@ Harneloop 不要求每项任务有直接测试命令。Blender MCP 或代理控�
 
 必要产物或人工判断延迟时，使用 `harneloop state wait`。单元似乎达到能力极限时，使用 `harneloop state stop` 并说明具体原因与下一步。
 
-结束运行仅记录执行状态，不证明结果质量。检查产物，并为每次尝试明确决定：接受当前 harness、创建候选、按修正计划重跑、请求缺失输入或停止。首个好结果可直接接受，无需候选。缺少预期证据不能支持无保留通过。
+结束运行仅记录执行状态，不证明结果质量。记录运行停止的原因和每项标准的裁定，并为每次尝试明确决定：接受当前 harness、创建候选、按修正计划重跑、请求缺失输入或停止。Harneloop 根据裁定推导结果。`accept` 要求每项计算型标准都有通过的裁定，并以已证明的区分性检查（`harneloop criteria prove`）或已执行探针为依据；对评判型和视觉型标准，经过校准的评判器或人工审查（`human`）也可作出决定。首个好结果可直接接受，无需候选。缺少预期证据不能支持无保留通过。
 
-进入或恢复单元工作时，运行 `harneloop brief <unit>`。生成简报仅限该 harness 单元，不影响同一代理会话中的无关工作。
+进入或恢复单元工作时，运行 `harneloop brief <unit>`。生成简报仅限该 harness 单元，不影响同一代理会话中的无关工作。它还会标出偏差：没有结论的运行、没有证据的候选、`false_completion` 停止、仍有预算的操作员停止、最终停止时仍有未覆盖或不具区分性的完成门槛检查的试验、未证明、不具区分性或证明已过期的标准，未校准或校准已过期的评判器，以及未解决的探针上报或规范问题。
 
 <a id="candidate-batching-and-parallel-work"></a>
 ## 候选批次与并行工作

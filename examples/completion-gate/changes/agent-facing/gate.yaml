@@ -1,0 +1,5 @@
+schema_version: "0.1"
+kind: completion_gate
+enabled: true
+check_timeout_seconds: 60
+require_public_criteria_coverage: true

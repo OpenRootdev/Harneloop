@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/stop-record.schema.json",
+  "title": "Harneloop Stop Record",
+  "description": "Stored once per run as runtime/runs/<run-id>/stop.yaml. A JSON stop record passed to `harneloop run stop --record` contains only reason, stopped_by, criteria, budget_used, budget_remaining, unverified and note.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "stopped_by",
+    "reason",
+    "criteria",
+    "budget_used",
+    "budget_remaining",
+    "unverified",
+    "note",
+    "created_at",
+    "cross_check"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "run_id": { "type": "string" },
+    "attempt_id": { "type": ["string", "null"] },
+    "candidate_id": { "type": ["string", "null"] },
+    "stopped_by": { "type": "string", "enum": ["target", "operator"] },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "criteria_met",
+        "criteria_unmet_no_approach",
+        "budget_exhausted",
+        "environment_blocked",
+        "input_needed",
+        "operator_stop",
+        "error"
+      ]
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "claimed_status"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+          "claimed_status": { "type": "string", "enum": ["met", "unmet", "unknown"] },
+          "evidence_ref": { "type": ["string", "null"] },
+          "checks": {
+            "type": "array",
+            "description": "Target-declared check commands for this criterion, rerun by candidate completion gates against temporary copies of the submission and pristine snapshot.",
+            "items": {
+              "oneOf": [
+                { "type": "string", "minLength": 1 },
+                { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                {
+                  "type": "object",
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "oneOf": [
+                        { "type": "string", "minLength": 1 },
+                        { "type": "array", "minItems": 1, "items": { "type": "string" } }
+                      ]
+                    },
+                    "name": { "type": "string", "minLength": 1 },
+                    "expected": { "type": "object" },
+                    "timeout_seconds": { "type": "number", "exclusiveMinimum": 0 }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "budget_used": { "$ref": "#/$defs/budget" },
+    "budget_remaining": { "$ref": "#/$defs/budget" },
+    "unverified": { "type": "array", "items": { "type": "string" } },
+    "note": { "type": ["string", "null"] },
+    "created_at": { "type": "string" },
+    "cross_check": {
+      "type": "object",
+      "required": ["checked_at", "flags"],
+      "properties": {
+        "checked_at": { "type": "string" },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["false_completion", "operator_stop_with_budget"] }
+            },
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "budget": {
+      "type": "object",
+      "additionalProperties": { "type": "number", "minimum": 0 }
+    }
+  },
+  "additionalProperties": true
+}

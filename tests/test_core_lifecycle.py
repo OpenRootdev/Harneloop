@@ -10,6 +10,7 @@ from harneloop.adapters import export_unit
 from harneloop.attempts import add_attempt_observation, conclude_attempt, create_attempt_plan
 from harneloop.candidate import create_candidate, list_candidates, rebase_candidate, set_candidate_status
 from harneloop.diagnostics import run_doctor
+from harneloop.evaluation import add_verdict
 from harneloop.environment import connect_environment, render_environment_status
 from harneloop.errors import HarneloopError
 from harneloop.evidence import add_evidence, list_evidence
@@ -751,6 +752,7 @@ class CoreLifecycleTests(unittest.TestCase):
                 goal="Reproduce a reference interface",
                 method="Render and compare the result.",
                 expected_artifact=["reference_screenshot", "candidate_screenshot", "visual_review_notes"],
+                criterion=["layout=visual:The desktop render matches the reference"],
             )
             start_run(unit, task="Baseline", attempt_id="attempt-0001")
             for name, kind in [("reference.png", "reference_screenshot"), ("candidate.png", "candidate_screenshot")]:
@@ -760,12 +762,12 @@ class CoreLifecycleTests(unittest.TestCase):
             finish_run(unit, "run-0001", status="succeeded", summary="Execution completed")
 
             self.assertEqual(read_state(unit)["state"], "awaiting_evaluation")
+            add_verdict(unit, "run-0001", criterion="layout", result="pass", source="human", reviewer="Reviewer")
             with self.assertRaisesRegex(HarneloopError, "missing expected artifacts"):
                 conclude_attempt(
                     unit,
                     "attempt-0001",
                     run_id="run-0001",
-                    outcome="pass",
                     decision="accept",
                     summary="Looks good enough.",
                     confidence="high",
@@ -775,13 +777,13 @@ class CoreLifecycleTests(unittest.TestCase):
                 unit,
                 "attempt-0001",
                 run_id="run-0001",
-                outcome="partial",
                 decision="request_input",
                 summary="Desktop evidence is good, but responsive references are missing.",
                 confidence="medium",
                 question="Please provide the tablet and mobile reference images.",
             )
             self.assertEqual(conclusion["missing_expected_artifacts"], ["visual_review_notes"])
+            self.assertEqual(conclusion["outcome"], "partial")
             self.assertEqual(read_state(unit)["state"], "waiting")
             self.assertIn("tablet and mobile", read_state(unit)["next_action"])
 
@@ -795,6 +797,7 @@ class CoreLifecycleTests(unittest.TestCase):
                 goal="Generate a useful result",
                 method="Produce and inspect the result.",
                 expected_artifact=["result", "review"],
+                criterion=["useful=computed:The result passes its acceptance check"],
             )
             start_run(unit, task="Baseline", attempt_id="attempt-0001")
             for name, kind in [("result.txt", "result"), ("review.txt", "review")]:
@@ -802,18 +805,27 @@ class CoreLifecycleTests(unittest.TestCase):
                 artifact.write_text(name, encoding="utf-8")
                 add_artifact(unit, "run-0001", artifact, kind=kind)
             finish_run(unit, "run-0001", status="succeeded", summary="Execution completed")
+            add_verdict(
+                unit,
+                "run-0001",
+                criterion="useful",
+                result="pass",
+                source="discriminating_check",
+                evidence_ref="artifact-0002",
+                negative_control="An empty result fails the acceptance check.",
+            )
 
             conclusion = conclude_attempt(
                 unit,
                 "attempt-0001",
                 run_id="run-0001",
-                outcome="pass",
                 decision="accept",
                 summary="The current harness is effective enough for this test; no change is justified.",
                 confidence="high",
             )
 
             self.assertEqual(conclusion["decision"], "accept")
+            self.assertEqual(conclusion["outcome"], "pass")
             self.assertEqual(conclusion["missing_expected_artifacts"], [])
             self.assertEqual(read_state(unit)["state"], "satisfied")
             self.assertIsNone(read_state(unit)["active_candidate"])

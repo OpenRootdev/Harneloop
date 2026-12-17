@@ -30,6 +30,9 @@ dev = []
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+harneloop = ["policies/*.md"]
+
 [tool.coverage.run]
 branch = true
 source = ["harneloop"]

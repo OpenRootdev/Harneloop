@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/verdict-record.schema.json",
+  "title": "Harneloop Verdict Records",
+  "description": "Stored as runtime/runs/<run-id>/verdicts.yaml. Each verdict is one result on one criterion and names what backs it.",
+  "type": "object",
+  "required": ["schema_version", "run_id", "verdicts"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "run_id": { "type": "string" },
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "run_id", "criterion", "result", "source", "created_at"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^verdict-[0-9]{4,}$" },
+          "run_id": { "type": "string" },
+          "attempt_id": { "type": ["string", "null"] },
+          "criterion": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+          "result": { "type": "string", "enum": ["pass", "fail", "inconclusive"] },
+          "source": {
+            "type": "string",
+            "enum": ["discriminating_check", "executed_probe", "check", "judge", "human"]
+          },
+          "evidence_ref": { "type": ["string", "null"] },
+          "evidence": {
+            "type": ["object", "null"],
+            "required": ["kind", "path", "sha256"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["artifact", "file"] },
+              "artifact_id": { "type": "string" },
+              "path": { "type": "string" },
+              "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            }
+          },
+          "negative_control": { "type": ["string", "null"] },
+          "judge_config": { "type": ["string", "null"] },
+          "reviewer": { "type": ["string", "null"] },
+          "note": { "type": ["string", "null"] },
+          "created_at": { "type": "string" }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "source": { "const": "discriminating_check" } } },
+            "then": { "required": ["negative_control", "evidence"] }
+          },
+          {
+            "if": { "properties": { "source": { "enum": ["executed_probe", "check"] } } },
+            "then": { "required": ["evidence"] }
+          },
+          {
+            "if": { "properties": { "source": { "const": "judge" } } },
+            "then": { "required": ["judge_config"] }
+          },
+          {
+            "if": { "properties": { "source": { "const": "human" } } },
+            "then": { "required": ["reviewer"] }
+          }
+        ],
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

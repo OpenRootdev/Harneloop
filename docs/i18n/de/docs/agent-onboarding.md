@@ -97,9 +97,13 @@ Optionale Nachfrage:
 - Ziel, Erfolgsstrategie, Validierungspräferenz und Artefakte bilden den Zielbrief: `harneloop target set`.
 - Die aktuelle Arbeitsübersicht wird in `operational-map.md` erfasst und überarbeitet.
 - Befehle, MCP-Server, manuelle Schritte oder eigene Werkzeuge bilden einen Umgebungsvertrag: `harneloop environment connect`.
-- Der erste echte Ablauf wird zum Versuchsplan: `harneloop attempt plan`.
+- Akzeptanzkriterien und Kontrollen liegen in `criteria.yaml`: deklariert sie mit `harneloop criteria add`, erfasst schreibgeschützte Ausgangszustände mit `harneloop criteria snapshot`, prüft den Status mit `harneloop criteria list` und weist berechnete Prüfungen in temporären Kopien mit `harneloop criteria prove` nach.
+- Wiederverwendbare Zielkonfigurationen liegen in `profiles/<name>.yaml`: deklariert sie mit `harneloop profile add` (einschließlich optionalem `--repair-turns`, standardmäßig nach Stufe: `small` = 3, `mid` = 2, `frontier` = 1), prüft sie mit `harneloop profile list` und kontrolliert die Adapterbereitschaft ohne Modellaufruf mit `harneloop profile test`.
+- Isolierte Baseline- und Kandidaten-Trials laufen mit `harneloop trial run`, melden laufende oder unterbrochene Zustände mit `harneloop trial status` und erfassen einen Operator-Stopp mit `harneloop trial stop`. Ein Kandidat kann optional ein Completion Gate aktivieren, indem er `agent-facing/gate.yaml` deklariert (siehe den kopierbaren Referenzkandidaten in `examples/completion-gate/`); Gate-Runden werden getrennt von den Evaluationsurteilen in `gate.json` erfasst.
+- Saubere Judge-Bewertungen, Probes, Kalibrierung und zwischengespeicherte Spezifikationsantworten liegen unter `judges/` und `trials/trial-NNNN/{judge,probes}/`: kalibriert Judges an Near-Miss-Negativen mit `harneloop judge calibrate`, prüft Einreichungen mit `harneloop judge run`, führt in einer Sandbox geschriebene Probes mit `harneloop probe run` aus (inspiziert sie mit `harneloop probe list`) und beantwortet eskalierte Spezifikationsfragen einmal mit `harneloop judge answer` (listet sie mit `harneloop judge questions`).
+- Der erste echte Ablauf wird zum Versuchsplan: `harneloop attempt plan`, der vorhandene Kriterien aus `criteria.yaml` einfriert (`--criterion` und `--success-check` bleiben verfügbar).
 - Ergebnisse werden zu Laufartefakten: `harneloop run start`, `harneloop artifact add`, `harneloop run finish`.
-- Ergebnisqualität und nächste Entscheidung werden mit `harneloop attempt conclude` erfasst.
+- Warum eine Ausführung stoppte, wird mit `harneloop run stop` erfasst, das Urteil je Kriterium mit `harneloop verdict add`; `harneloop attempt conclude` leitet daraus das Ergebnis ab und erfasst die nächste Entscheidung.
 - Harness-Änderungen werden Kandidaten und benötigen Evidenz vor Promotion.
 - Nutzervorgaben werden mit `harneloop settings` verwaltet.
 - Lokale Einheiten werden mit `harneloop units` gelistet oder registriert. Danach gelten ID oder Name in einheitenbezogenen Befehlen aus jedem Verzeichnis.
@@ -113,9 +117,9 @@ Strebt wiederholte Schleifen ohne manuelle App-Neustarts, Addon-Neuinstallatione
 
 Bei verzögerten Artefakten oder menschlichen Urteilen nutzt `harneloop state wait`. Bei einer Fähigkeitsgrenze nutzt `harneloop state stop` mit konkretem Grund und nächster Aktion.
 
-Abschließen erfasst Ausführungsstatus, nicht Qualität. Prüft Artefakte und entscheidet für jeden Versuch: Harness akzeptieren, Kandidaten erstellen, korrigiert wiederholen, Eingaben anfordern oder stoppen. Ein gutes erstes Ergebnis braucht keinen Kandidaten. Fehlende erwartete Evidenz rechtfertigt kein uneingeschränktes Bestehen.
+Abschließen erfasst Ausführungsstatus, nicht Qualität. Erfasst, warum die Ausführung stoppte, und ein Urteil je Kriterium, und entscheidet dann für jeden Versuch ausdrücklich: Harness akzeptieren, Kandidaten erstellen, korrigiert wiederholen, Eingaben anfordern oder stoppen. Harneloop leitet das Ergebnis aus den Urteilen ab. `accept` verlangt für jedes berechnete Kriterium ein bestandenes Urteil, gestützt auf eine nachgewiesene trennscharfe Prüfung (`harneloop criteria prove`) oder eine ausgeführte Probe; ein kalibrierter Judge oder die Prüfung durch eine Person (`human`) entscheidet zusätzlich bewertete und visuelle Kriterien. Ein gutes erstes Ergebnis braucht keinen Kandidaten. Fehlende erwartete Evidenz rechtfertigt kein uneingeschränktes Bestehen.
 
-Führt beim Einstieg oder Fortsetzen `harneloop brief <unit>` aus. Der erzeugte Brief gilt nur für diese Einheit und beeinflusst keine unverbundene Arbeit derselben Sitzung.
+Führt beim Einstieg oder Fortsetzen `harneloop brief <unit>` aus. Der erzeugte Brief gilt nur für diese Einheit und beeinflusst keine unverbundene Arbeit derselben Sitzung. Er markiert außerdem Drift: Ausführungen ohne Abschluss, Kandidaten ohne Evidenz, `false_completion`-Stopps, Operator-Stopps mit verbleibendem Budget, Trials, deren finaler Stopp noch ungedeckte oder nicht trennscharfe Completion-Gate-Prüfungen hatte, unbewiesene, nicht trennscharfe oder veraltete Kriterien, unkalibrierte Judges oder Judges mit veralteter Kalibrierung sowie offene Probe-Eskalationen oder Spezifikationsfragen.
 
 <a id="candidate-batching-and-parallel-work"></a>
 ## Kandidatenbündel und parallele Arbeit

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/judge-calibration.schema.json",
+  "title": "Harneloop Judge Calibration Record",
+  "description": "Stored at judges/<config-id>/calibration.json. Records near-miss negative and known-good calibration runs and hashes of model, policy, and criteria set for staleness checks.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "config_id",
+    "calibrated",
+    "calibrated_at",
+    "profile_name",
+    "model_sha256",
+    "policy_version",
+    "policy_sha256",
+    "criteria_source",
+    "criteria_sha256",
+    "negatives",
+    "known_goods",
+    "reason"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "config_id": { "type": "string", "minLength": 1 },
+    "calibrated": { "type": "boolean" },
+    "calibrated_at": { "type": "string" },
+    "profile_name": { "type": "string" },
+    "model_config": { "type": "object" },
+    "model_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "policy_version": { "type": "string" },
+    "policy_source": { "type": "string" },
+    "policy_path": { "type": "string" },
+    "policy_explicit": { "type": "boolean" },
+    "policy_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "criteria_source": { "type": "string" },
+    "criteria_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "negatives": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "content_sha256", "verdict", "expected", "passed_check"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["mutation", "graded_failure", "degraded_artifact"] },
+          "content_sha256": { "type": "string" },
+          "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+          "p_pass": { "type": "number" },
+          "expected": { "const": "FAIL" },
+          "passed_check": { "type": "boolean" }
+        }
+      }
+    },
+    "known_goods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "content_sha256", "verdict", "expected", "passed_check"],
+        "properties": {
+          "id": { "type": "string" },
+          "content_sha256": { "type": "string" },
+          "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+          "p_pass": { "type": "number" },
+          "expected": { "const": "PASS" },
+          "passed_check": { "type": "boolean" }
+        }
+      }
+    },
+    "reason": { "type": "string" }
+  },
+  "additionalProperties": true
+}

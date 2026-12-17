@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/probe-results.schema.json",
+  "title": "Harneloop Probe Execution And Outcome Record",
+  "description": "Stored under trials/<trial-id>/probes/results.json or runtime/runs/<run-id>/probes/results.json. Holds per-subject probe lines, screening, FAIL-check records, escalations by kind, and three-way outcomes.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "proposals",
+    "subject_lines",
+    "fail_check",
+    "evaluation",
+    "probe_timeout_seconds",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "trial_id": { "type": ["string", "null"] },
+    "run_id": { "type": ["string", "null"] },
+    "judge_config_id": { "type": ["string", "null"] },
+    "review_path": { "type": ["string", "null"] },
+    "proposals": { "type": "array", "items": { "type": "object" } },
+    "writer": { "type": ["object", "null"] },
+    "subject_lines": { "type": "object" },
+    "unchecked_evaluation": { "type": "object" },
+    "fail_check": {
+      "type": "object",
+      "required": ["ran", "confirmations"],
+      "properties": {
+        "ran": { "type": "boolean" },
+        "confirmations": { "type": "object" }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "required": ["outcome", "fail", "escalations", "escalations_by_kind", "shown_unquoted_any", "screened_out", "probes", "subjects"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["PASS", "ESCALATE", "FAIL"] },
+        "confidence_threshold": { "type": "number" },
+        "has_known_good": { "type": "boolean" },
+        "fail": { "type": "array", "items": { "type": "object" } },
+        "escalations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["probe", "key", "kind"],
+            "properties": {
+              "probe": { "type": "string" },
+              "key": { "type": "string" },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "permitted_behavior_differs",
+                  "low_confidence_spec_edge",
+                  "disputed_fail",
+                  "unmeasured"
+                ]
+              }
+            }
+          }
+        },
+        "escalations_by_kind": { "type": "object" },
+        "shown_unquoted_any": { "type": "array", "items": { "type": "object" } },
+        "screened_out": { "type": "object" },
+        "slow_flags": { "type": "array", "items": { "type": "object" } },
+        "applied_spec_rules": { "type": "array", "items": { "type": "object" } },
+        "probes": { "type": "array", "items": { "type": "object" } },
+        "subjects": { "type": "object" }
+      }
+    },
+    "verdicts_recorded": { "type": "array", "items": { "type": "object" } },
+    "probe_timeout_seconds": { "type": "number", "exclusiveMinimum": 0 },
+    "created_at": { "type": "string" }
+  },
+  "additionalProperties": true
+}

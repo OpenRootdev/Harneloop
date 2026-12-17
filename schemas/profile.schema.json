@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/profile.schema.json",
+  "title": "Harneloop Target Profile",
+  "description": "Stored as profiles/<name>.yaml inside a harness unit. Describes how to launch one target adapter, isolation mode, capability tier, budget, and context policy.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "name",
+    "adapter",
+    "capability_tier",
+    "isolation",
+    "budget",
+    "context_policy"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" },
+    "adapter": { "type": "string", "enum": ["claude-cli", "codex-cli", "command", "chat-api"] },
+    "model": { "type": ["string", "null"] },
+    "effort": { "type": ["string", "null"], "enum": ["minimal", "low", "medium", "high", "xhigh", "max", null] },
+    "capability_tier": { "type": "string", "enum": ["small", "mid", "frontier"] },
+    "isolation": { "type": "string", "enum": ["clean", "native", "production"] },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "wall_seconds": { "type": "number", "exclusiveMinimum": 0 },
+        "tool_calls": { "type": "integer", "minimum": 1 },
+        "tokens": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "context_policy": {
+      "type": "object",
+      "properties": {
+        "compaction_threshold": { "type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1 },
+        "history_cap": { "type": ["integer", "null"], "minimum": 1 },
+        "keep_recent_turns": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "capability_defaults": { "type": "object" },
+    "repair_turns": { "type": ["integer", "null"], "minimum": 0 },
+    "completion_gate": {
+      "type": "object",
+      "properties": {
+        "repair_turns": { "type": ["integer", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "command": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      ]
+    },
+    "tools": { "type": "array", "items": { "type": "string" } },
+    "permission_mode": {
+      "type": "string",
+      "enum": ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"]
+    },
+    "sandbox": { "type": "string", "enum": ["read-only", "workspace-write", "danger-full-access"] },
+    "binary": { "type": "string", "minLength": 1 },
+    "extra_args": { "type": "array", "items": { "type": "string" } },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "adapter": { "const": "command" } } },
+      "then": { "required": ["command"] },
+      "else": { "not": { "required": ["command"] } }
+    },
+    {
+      "if": { "properties": { "adapter": { "const": "claude-cli" } } },
+      "then": {
+        "properties": {
+          "effort": { "type": ["string", "null"], "enum": ["low", "medium", "high", "xhigh", "max", null] }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

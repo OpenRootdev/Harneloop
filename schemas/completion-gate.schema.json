@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harneloop.local/schemas/completion-gate.schema.json",
+  "title": "Harneloop Candidate Completion Gate Configuration",
+  "description": "Target-facing candidate configuration (`agent-facing/gate.yaml` or `gate.yaml` inside `candidates/<id>/changes/`). Enables the completion gate strictly on the candidate arm; baseline arms and candidates without it never run the gate.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "type": "string" },
+    "kind": { "type": "string", "const": "completion_gate" },
+    "enabled": { "type": "boolean", "default": true },
+    "max_repair_turns": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Optional upper cap on the profile's repair_turns (tier defaults: small=3, mid=2, frontier=1)."
+    },
+    "check_timeout_seconds": { "type": "number", "exclusiveMinimum": 0 },
+    "require_public_criteria_coverage": { "type": "boolean", "default": true },
+    "criterion_kinds": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "enum": ["computed", "judged", "visual"] }
+    }
+  },
+  "additionalProperties": false
+}

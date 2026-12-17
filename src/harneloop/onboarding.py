@@ -65,14 +65,39 @@ CONTEXT_FIELDS: list[dict[str, str]] = [
         "command": "harneloop environment connect <harness-unit> --mode existing --interaction-mode mcp --tool ...",
     },
     {
+        "name": "Criteria and proofs",
+        "captures": "computed, judged, and visual criteria in criteria.yaml with negative controls proved in temporary copies before trials",
+        "command": "harneloop criteria add <harness-unit> --id ... --kind computed --statement ... --source ... --command ...; then harneloop criteria prove <harness-unit>",
+    },
+    {
+        "name": "Target profiles and trials",
+        "captures": "unit-local target profiles in profiles/<name>.yaml, optional candidate-owned completion gates (agent-facing/gate.yaml), and isolated baseline or candidate trials recorded under trials/trial-NNNN/",
+        "command": "harneloop profile add <harness-unit> --name ... --adapter ...; then harneloop trial run <harness-unit> --profile ... --arm baseline --task ...",
+    },
+    {
+        "name": "Judges, probes, and calibration",
+        "captures": "clean judge reviews with verbatim spec-quote checks, uncertainty-category routing, sandboxed per-probe execution, FAIL checks, near-miss calibration under judges/<config-id>/calibration.json, and cached owner spec answers applied post-judging",
+        "command": "harneloop judge calibrate <harness-unit> --config-id ... --profile ... --negative ...; then harneloop judge run / harneloop probe run / harneloop judge answer",
+    },
+    {
         "name": "Attempt plan",
-        "captures": "the agent-authored workflow for producing and inspecting task-relevant artifacts",
-        "command": "harneloop attempt plan <harness-unit> --goal ... --method ... --expected-artifact ... --success-check ...",
+        "captures": "the agent-authored workflow for producing and inspecting task-relevant artifacts, freezing criteria from criteria.yaml when present",
+        "command": "harneloop attempt plan <harness-unit> --goal ... --method ... --expected-artifact ...",
     },
     {
         "name": "Run and artifact records",
         "captures": "what happened during an attempt and which concrete artifacts were inspected",
         "command": "harneloop run start <harness-unit> --task ...; then harneloop artifact add <harness-unit> <run-id> <path> --kind ...",
+    },
+    {
+        "name": "Stop record",
+        "captures": "why the run stopped, the claimed status of each criterion, budget used and remaining, and what was not checked",
+        "command": "harneloop run stop <harness-unit> <run-id> --reason ... --claim <criterion>=met:<evidence-ref>",
+    },
+    {
+        "name": "Verdicts",
+        "captures": "one result per criterion and what backs it: a discriminating check, an executed probe, a check, a judge, or a person's review",
+        "command": "harneloop verdict add <harness-unit> <run-id> --criterion ... --result ... --source ... --evidence-ref ...",
     },
     {
         "name": "Candidate batches and evidence",
@@ -81,8 +106,8 @@ CONTEXT_FIELDS: list[dict[str, str]] = [
     },
     {
         "name": "Attempt conclusion",
-        "captures": "result quality, expected-artifact coverage, confidence, and the next lifecycle decision",
-        "command": "harneloop attempt conclude <harness-unit> <attempt-id> --run-id ... --outcome ... --decision ...",
+        "captures": "the outcome derived from verdicts, expected-artifact coverage, confidence, and the next lifecycle decision with its reason",
+        "command": "harneloop attempt conclude <harness-unit> <attempt-id> --run-id ... --decision ... --summary ... --confidence ...",
     },
 ]
 
@@ -95,8 +120,9 @@ FIRST_ACTIONS: list[str] = [
     "Read `operational-map.md` and update it as the current orientation for this harness unit.",
     "Convert the user's answers into a target brief with `harneloop target set`.",
     "Connect or describe the execution environment with `harneloop environment connect`.",
+    "Declare criteria in `criteria.yaml` with `harneloop criteria add` and prove computed checks against negative controls with `harneloop criteria prove`.",
     "Create the first baseline attempt with `harneloop attempt plan` before changing the harness.",
-    "Record runs and artifacts, then use `harneloop attempt conclude` before creating a candidate, accepting the current harness, rerunning, requesting input, or stopping.",
+    "Record runs and artifacts, record why each run stopped with `harneloop run stop`, record a verdict per criterion with `harneloop verdict add`, then use `harneloop attempt conclude` before creating a candidate, accepting the current harness, rerunning, requesting input, or stopping.",
 ]
 
 
@@ -130,9 +156,11 @@ def render_onboarding_json() -> dict[str, Any]:
             "Keep multiple candidates open when they solve independent issues, and normally separate target-harness, evaluation, and infrastructure work so their evidence remains interpretable.",
             "Choose validation effort by impact: structural for metadata, targeted for isolated repairs, representative for behavior changes, and full for broad changes or meaningful checkpoints.",
             "When promotion makes a parallel candidate stale, rebase it onto the new harness version and collect fresh evidence before promotion.",
-            "Execution success only means a run completed; inspect the result and use `harneloop attempt conclude` to record quality, artifact coverage, confidence, and the next decision.",
+            "Execution success only means a run completed; inspect the result, record verdicts, and use `harneloop attempt conclude` to record artifact coverage, confidence, and the next decision. The outcome is derived from the verdicts; do not claim it.",
+            "Every stop, by the target or by you, gets one stop record. A `criteria_met` stop that a computed verdict contradicts is flagged `false_completion`; an operator stop with budget left needs a note.",
+            "`accept` needs a passing verdict backed by a proved discriminating check (`harneloop criteria prove`, failing on negative controls such as a pristine snapshot, mutation, or degraded artifact) or an executed probe for every computed criterion; a calibrated judge or a person's review also decides judged and visual criteria.",
             "Every finished attempt must end in accept, create_candidate, rerun, request_input, or stop; a good first result may be accepted with no candidate.",
-            "Use `harneloop brief <harness-unit>` when entering a unit or recovering from context loss; apply that brief only to work involving the unit.",
+            "Use `harneloop brief <harness-unit>` when entering a unit or recovering from context loss; apply that brief only to work involving the unit, and resolve the drift it flags.",
             "Use wait and stop states when artifacts, human feedback, or external systems are delayed.",
         ],
     }
