@@ -5,6 +5,7 @@ from typing import Any
 
 from .errors import HarneloopError
 from .locking import file_lock, harness_lock_path
+from .paths import numbered_attempts
 from .runs import read_run, write_run
 from .state import now_iso, update_state
 from .versioning import ensure_unit
@@ -22,13 +23,7 @@ def attempts_root(unit_root: Path) -> Path:
 def next_attempt_id(unit_root: Path) -> str:
     root = attempts_root(unit_root)
     root.mkdir(parents=True, exist_ok=True)
-    existing: list[int] = []
-    for path in root.iterdir():
-        if path.is_dir() and path.name.startswith("attempt-"):
-            try:
-                existing.append(int(path.name.removeprefix("attempt-")))
-            except ValueError:
-                continue
+    existing = (number for number, _ in numbered_attempts(root))
     return f"attempt-{(max(existing, default=0) + 1):04d}"
 
 

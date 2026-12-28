@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from harneloop.adapters import export_unit
-from harneloop.attempts import add_attempt_observation, conclude_attempt, create_attempt_plan
+from harneloop.attempts import add_attempt_observation, conclude_attempt, create_attempt_plan, next_attempt_id
 from harneloop.candidate import create_candidate, list_candidates, rebase_candidate, set_candidate_status
 from harneloop.diagnostics import run_doctor
 from harneloop.environment import connect_environment, render_environment_status
@@ -846,6 +846,20 @@ class CoreLifecycleTests(unittest.TestCase):
             write_yaml(attempts / "attempt-draft" / "attempt.yaml", {"goal": "Draft"})
 
             self.assertEqual(build_session_brief_data(unit)["target_task"], "Completed")
+
+    def test_brief_and_next_id_only_count_ascii_attempt_numbers(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unit = Path(temp_dir)
+            attempts = unit / "attempts"
+            write_yaml(attempts / "attempt-0009" / "attempt.yaml", {"goal": "Completed"})
+            (attempts / "attempt-0010").mkdir()
+            for name in ("attempt-١٢", "attempt-1３", "attempt-+14", "attempt-1_5"):
+                write_yaml(attempts / name / "attempt.yaml", {"goal": "Ignore"})
+
+            with self.subTest("brief"):
+                self.assertEqual(build_session_brief_data(unit)["target_task"], "Completed")
+            with self.subTest("allocation"):
+                self.assertEqual(next_attempt_id(unit), "attempt-0011")
 
     def test_agent_onboarding_collects_minimal_context(self) -> None:
         data = render_onboarding_json()

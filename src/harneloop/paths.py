@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 
@@ -29,6 +30,16 @@ def to_posix(path: Path) -> str:
 
 def relative_posix(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
+
+
+def numbered_attempts(root: Path) -> Iterator[tuple[int, Path]]:
+    for path in root.iterdir():
+        if not path.name.startswith("attempt-") or not path.is_dir():
+            continue
+        suffix = path.name.removeprefix("attempt-")
+        # Skip directories like attempt-draft and numbers the ASCII ID format never emits.
+        if suffix.isascii() and suffix.isdecimal():
+            yield int(suffix), path
 
 
 def is_secret_path(path: Path) -> bool:

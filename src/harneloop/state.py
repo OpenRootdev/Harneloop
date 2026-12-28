@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .locking import file_lock, harness_lock_path
+from .paths import numbered_attempts
 from .yamlio import write_yaml
 from .yamlio import read_yaml
 
@@ -96,13 +97,7 @@ def _latest_attempt(unit_root: Path) -> dict[str, Any]:
     attempts_root = unit_root / "attempts"
     if not attempts_root.exists():
         return {}
-    numbered_attempts = []
-    for path in attempts_root.glob("attempt-*/"):
-        suffix = path.name.removeprefix("attempt-")
-        # Unnumbered directories such as attempt-draft are not candidates for the session brief.
-        if suffix.isdecimal():
-            numbered_attempts.append((int(suffix), path))
-    for _, attempt_root in sorted(numbered_attempts, reverse=True):
+    for _, attempt_root in sorted(numbered_attempts(attempts_root), reverse=True):
         attempt = _read_optional_yaml(attempt_root / "attempt.yaml")
         if attempt:
             return attempt
