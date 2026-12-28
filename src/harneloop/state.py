@@ -99,6 +99,7 @@ def _latest_attempt(unit_root: Path) -> dict[str, Any]:
     numbered_attempts = []
     for path in attempts_root.glob("attempt-*/"):
         suffix = path.name.removeprefix("attempt-")
+        # Unnumbered directories such as attempt-draft are not candidates for the session brief.
         if suffix.isdecimal():
             numbered_attempts.append((int(suffix), path))
     for _, attempt_root in sorted(numbered_attempts, reverse=True):
