@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from harneloop.adapters import export_unit
-from harneloop.attempts import add_attempt_observation, conclude_attempt, create_attempt_plan
+from harneloop.attempts import add_attempt_observation, conclude_attempt, create_attempt_plan, next_attempt_id
 from harneloop.candidate import create_candidate, list_candidates, rebase_candidate, set_candidate_status
 from harneloop.diagnostics import run_doctor
 from harneloop.environment import connect_environment, render_environment_status
@@ -822,6 +822,44 @@ class CoreLifecycleTests(unittest.TestCase):
             self.assertEqual(brief_data["latest_conclusion"]["decision"], "accept")
             self.assertIn("No candidate is needed", brief_markdown)
             self.assertIn("Generate a useful result", brief_markdown)
+
+    def test_session_brief_uses_numeric_attempt_order_past_9999(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unit = Path(temp_dir)
+            attempts = unit / "attempts"
+            write_yaml(attempts / "attempt-9999" / "attempt.yaml", {"goal": "Previous"})
+            write_yaml(
+                attempts / "attempt-10000" / "attempt.yaml",
+                {"goal": "Latest", "conclusions": [{"decision": "accept"}]},
+            )
+
+            brief = build_session_brief_data(unit)
+            self.assertEqual(brief["target_task"], "Latest")
+            self.assertEqual(brief["latest_conclusion"]["decision"], "accept")
+
+    def test_session_brief_skips_unnumbered_and_incomplete_attempts(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unit = Path(temp_dir)
+            attempts = unit / "attempts"
+            write_yaml(attempts / "attempt-0001" / "attempt.yaml", {"goal": "Completed"})
+            (attempts / "attempt-0002").mkdir()
+            write_yaml(attempts / "attempt-draft" / "attempt.yaml", {"goal": "Draft"})
+
+            self.assertEqual(build_session_brief_data(unit)["target_task"], "Completed")
+
+    def test_brief_and_next_id_only_count_ascii_attempt_numbers(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unit = Path(temp_dir)
+            attempts = unit / "attempts"
+            write_yaml(attempts / "attempt-0009" / "attempt.yaml", {"goal": "Completed"})
+            (attempts / "attempt-0010").mkdir()
+            for name in ("attempt-١٢", "attempt-1３", "attempt-+14", "attempt-1_5"):
+                write_yaml(attempts / name / "attempt.yaml", {"goal": "Ignore"})
+
+            with self.subTest("brief"):
+                self.assertEqual(build_session_brief_data(unit)["target_task"], "Completed")
+            with self.subTest("allocation"):
+                self.assertEqual(next_attempt_id(unit), "attempt-0011")
 
     def test_agent_onboarding_collects_minimal_context(self) -> None:
         data = render_onboarding_json()
