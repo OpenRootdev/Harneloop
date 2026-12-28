@@ -823,6 +823,30 @@ class CoreLifecycleTests(unittest.TestCase):
             self.assertIn("No candidate is needed", brief_markdown)
             self.assertIn("Generate a useful result", brief_markdown)
 
+    def test_session_brief_uses_numeric_attempt_order_past_9999(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unit = Path(temp_dir)
+            attempts = unit / "attempts"
+            write_yaml(attempts / "attempt-9999" / "attempt.yaml", {"goal": "Previous"})
+            write_yaml(
+                attempts / "attempt-10000" / "attempt.yaml",
+                {"goal": "Latest", "conclusions": [{"decision": "accept"}]},
+            )
+
+            brief = build_session_brief_data(unit)
+            self.assertEqual(brief["target_task"], "Latest")
+            self.assertEqual(brief["latest_conclusion"]["decision"], "accept")
+
+    def test_session_brief_skips_unnumbered_and_incomplete_attempts(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unit = Path(temp_dir)
+            attempts = unit / "attempts"
+            write_yaml(attempts / "attempt-0001" / "attempt.yaml", {"goal": "Completed"})
+            (attempts / "attempt-0002").mkdir()
+            write_yaml(attempts / "attempt-draft" / "attempt.yaml", {"goal": "Draft"})
+
+            self.assertEqual(build_session_brief_data(unit)["target_task"], "Completed")
+
     def test_agent_onboarding_collects_minimal_context(self) -> None:
         data = render_onboarding_json()
         markdown = render_onboarding_markdown()

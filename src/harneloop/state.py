@@ -96,7 +96,12 @@ def _latest_attempt(unit_root: Path) -> dict[str, Any]:
     attempts_root = unit_root / "attempts"
     if not attempts_root.exists():
         return {}
-    for attempt_root in sorted(attempts_root.glob("attempt-*"), reverse=True):
+    numbered_attempts = []
+    for path in attempts_root.glob("attempt-*/"):
+        suffix = path.name.removeprefix("attempt-")
+        if suffix.isdecimal():
+            numbered_attempts.append((int(suffix), path))
+    for _, attempt_root in sorted(numbered_attempts, reverse=True):
         attempt = _read_optional_yaml(attempt_root / "attempt.yaml")
         if attempt:
             return attempt
