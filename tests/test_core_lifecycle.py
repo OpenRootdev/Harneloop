@@ -121,6 +121,18 @@ class CoreLifecycleTests(unittest.TestCase):
             self.assertTrue(any(name.endswith("agent-facing/principles.md") for name in names))
             self.assertFalse(any("/attempts/" in name for name in names))
 
+    def test_candidates_sort_by_number_past_four_digits(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unit = init_unit(Path(temp_dir) / "unit", "demo", "Demo Unit")
+            candidates = unit / "candidates"
+            for name in ("cand-9999", "cand-10000"):
+                (candidates / name).mkdir(parents=True, exist_ok=True)
+                write_yaml(candidates / name / "candidate.yaml", {"id": name, "status": "draft"})
+            self.assertEqual(
+                [record["id"] for record in list_candidates(unit)],
+                ["cand-9999", "cand-10000"],
+            )
+
     def test_candidate_cannot_modify_protected_unit_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             unit = init_unit(Path(temp_dir) / "unit", "demo", "Demo Unit")
