@@ -47,11 +47,27 @@ def read_candidate(unit_root: Path, candidate_id: str) -> dict[str, object]:
     return read_yaml(candidate_path(unit_root, candidate_id) / "candidate.yaml")
 
 
+def _candidate_sort_key(path: Path) -> tuple[int, str]:
+    """Order candidates by their number, not by their name.
+
+    Ids are zero padded to four digits, so `cand-10000` sorts before
+    `cand-9999` as a string and the newest candidate stops being last.
+    Names that are not numeric sort first, matching `next_candidate_id`,
+    which ignores them.
+    """
+    suffix = path.name.removeprefix("cand-")
+    return (int(suffix), path.name) if suffix.isdigit() else (-1, path.name)
+
+
 def list_candidates(unit_root: Path, include_closed: bool = True) -> list[dict[str, object]]:
     candidates_root = unit_root.resolve() / "candidates"
     if not candidates_root.exists():
         return []
-    records = [read_yaml(path / "candidate.yaml") for path in sorted(candidates_root.glob("cand-*")) if path.is_dir()]
+    paths = sorted(
+        (path for path in candidates_root.glob("cand-*") if path.is_dir()),
+        key=_candidate_sort_key,
+    )
+    records = [read_yaml(path / "candidate.yaml") for path in paths]
     records = [record for record in records if record]
     if not include_closed:
         records = [record for record in records if record.get("status") in OPEN_CANDIDATE_STATUSES]
